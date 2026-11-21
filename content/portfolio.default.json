@@ -21,13 +21,23 @@
     {
       "institution": "Università di Milano-Bicocca",
       "degree": "Laurea magistrale in Informatica",
-      "period": "In corso",
-      "description": ""
+      "period": "11/2015 – in corso",
+      "description": "Votazione: in corso"
+    },
+    {
+      "institution": "Istituto Superiore di Studi Tecnologici di Gabès (Tunisia)",
+      "degree": "Informatica",
+      "period": "09/2009 – 09/2013",
+      "description": "Votazione: 90/100"
     }
   ],
   "certifications": [
-    { "name": "Microsoft Azure Fundamentals (AZ-900)", "issuer": "Microsoft", "year": "", "url": null },
-    { "name": "Microsoft Azure AI Fundamentals (AI-900)", "issuer": "Microsoft", "year": "", "url": null }
+    { "name": "Microsoft Azure Fundamentals (AZ-900)", "issuer": "Microsoft", "year": "05/2020", "url": null },
+    { "name": "Microsoft Azure AI Fundamentals (AI-900)", "issuer": "Microsoft", "year": "06/2021", "url": null },
+    { "name": "Training – React JS", "issuer": "Avanade", "year": "11/2018", "url": null },
+    { "name": "Training – Nice Automation", "issuer": "Avanade", "year": "06/2017", "url": null },
+    { "name": "Training – SAP ABAP", "issuer": "Derga Consulting", "year": "09/2016", "url": null },
+    { "name": "Training – Academy Java", "issuer": "Accenture", "year": "02/2016", "url": null }
   ],
   "languages": [
     { "name": "Italiano", "level": "Fluente" },
