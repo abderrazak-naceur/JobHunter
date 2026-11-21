@@ -13,16 +13,19 @@ import JobDiscovery from './JobDiscovery';
 import { signOut } from './auth/session';
 import './styles.css';
 
-const nav: { id: AdminTab; label: string; icon: LucideIcon }[] = [
-  { id: 'overview', label: 'Panoramica', icon: LayoutDashboard },
-  { id: 'discovery', label: 'Job Discovery', icon: Search },
-  { id: 'companies', label: 'Company Radar', icon: Target },
-  { id: 'applications', label: 'Candidature', icon: BriefcaseBusiness },
-  { id: 'contacts', label: 'Contatti', icon: Users },
-  { id: 'portfolio', label: 'Portfolio', icon: Palette },
-  { id: 'blog', label: 'Blog', icon: BookOpen },
-  { id: 'account', label: 'Sicurezza', icon: KeyRound }
+type NavItem = { id: AdminTab; label: string; icon: LucideIcon; group: string };
+
+const nav: NavItem[] = [
+  { id: 'overview', label: 'Panoramica', icon: LayoutDashboard, group: 'Ricerca del lavoro' },
+  { id: 'discovery', label: 'Job Discovery', icon: Search, group: 'Ricerca del lavoro' },
+  { id: 'companies', label: 'Company Radar', icon: Target, group: 'Ricerca del lavoro' },
+  { id: 'applications', label: 'Candidature', icon: BriefcaseBusiness, group: 'Ricerca del lavoro' },
+  { id: 'contacts', label: 'Contatti', icon: Users, group: 'Ricerca del lavoro' },
+  { id: 'portfolio', label: 'Portfolio', icon: Palette, group: 'Sito pubblico' },
+  { id: 'blog', label: 'Blog', icon: BookOpen, group: 'Sito pubblico' },
+  { id: 'account', label: 'Sicurezza', icon: KeyRound, group: 'Account' }
 ];
+const groups = Array.from(new Set(nav.map(item => item.group)));
 
 /** The area named in the address (#candidature...), so a reload or a bookmark returns to it. */
 function tabFromHash(current: AdminTab = 'overview'): AdminTab {
@@ -49,6 +52,8 @@ export default function App() {
     };
   }, []);
   const current = nav.find(item => item.id === tab)!;
+  const dateText = new Date().toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' });
+  const today = dateText.charAt(0).toUpperCase() + dateText.slice(1);
   const mainRef = useRef<HTMLElement>(null);
   const firstRender = useRef(true);
 
@@ -68,27 +73,34 @@ export default function App() {
           <div className="brand-mark">P</div>
           <div><strong>Portfolio</strong><small>AREA PRIVATA</small></div>
         </div>
-        <div className="workspace-label">GESTIONE</div>
         <nav aria-label="Aree di gestione">
-          {nav.map(item => {
-            const Icon = item.icon;
-            return (
-              <button key={item.id} className={`nav-item ${tab === item.id ? 'active' : ''}`} aria-label={item.label} aria-current={tab === item.id ? 'page' : undefined} onClick={() => setTab(item.id)}>
-                <Icon size={18} aria-hidden="true" /><span>{item.label}</span>
-              </button>
-            );
-          })}
+          {groups.map(group => (
+            <div key={group} className="nav-group">
+              <p className="workspace-label">{group}</p>
+              {nav.filter(item => item.group === group).map(item => {
+                const Icon = item.icon;
+                return (
+                  <button key={item.id} title={item.label} className={`nav-item ${tab === item.id ? 'active' : ''}`} aria-label={item.label} aria-current={tab === item.id ? 'page' : undefined} onClick={() => setTab(item.id)}>
+                    <Icon size={18} aria-hidden="true" /><span>{item.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          ))}
         </nav>
         <div className="sidebar-bottom">
-          <a className="nav-item" href="/" target="_blank" rel="noreferrer" aria-label="Vedi il sito (si apre in una nuova scheda)"><ExternalLink size={18} aria-hidden="true" /><span>Vedi il sito</span></a>
-          <button className="nav-item" aria-label="Esci" onClick={signOut}><LogOut size={18} aria-hidden="true" /><span>Esci</span></button>
+          <a className="nav-item" title="Vedi il sito" href="/" target="_blank" rel="noreferrer" aria-label="Vedi il sito (si apre in una nuova scheda)"><ExternalLink size={18} aria-hidden="true" /><span>Vedi il sito</span></a>
+          <button className="nav-item" title="Esci" aria-label="Esci" onClick={signOut}><LogOut size={18} aria-hidden="true" /><span>Esci</span></button>
         </div>
       </aside>
 
       <main className="main" id="contenuto" ref={mainRef} tabIndex={-1} aria-label={current.label}>
         <header className="topbar">
           <div className="crumb">Gestione <span>/</span> {current.label}</div>
-          <div className="avatar small" aria-hidden="true">AN</div>
+          <div className="topbar-right">
+            <span className="topbar-date">{today}</span>
+            <div className="avatar" aria-hidden="true">AN</div>
+          </div>
         </header>
         <section className="content">
           {tab === 'overview' && <Dashboard onNavigate={setTab} />}
