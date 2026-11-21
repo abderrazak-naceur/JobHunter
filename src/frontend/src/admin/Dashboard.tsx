@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { BookOpen, BriefcaseBusiness, Palette, Search, Target } from 'lucide-react';
+import { Activity, ArrowRight, Award, BookOpen, BriefcaseBusiness, CalendarClock, MessagesSquare, Palette, Search, Target, type LucideIcon } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -52,40 +52,65 @@ export default function Dashboard({ onNavigate }: { onNavigate: (tab: AdminTab) 
   }, []);
 
   const inProgress = summary ? summary.byStatus.Applied + summary.byStatus.Screening + summary.byStatus.Interview : 0;
-  const cards = summary
+  const cards: { label: string; value: number; hint: string; icon: LucideIcon; tint: string; ink: string }[] = summary
     ? [
-        { label: 'Candidature', value: summary.total, hint: 'In totale' },
-        { label: 'In corso', value: inProgress, hint: 'Candidate, screening o colloquio' },
-        { label: 'Colloqui', value: summary.byStatus.Interview, hint: 'Da affrontare o in corso' },
-        { label: 'Offerte', value: summary.byStatus.Offer, hint: 'Da valutare' }
+        { label: 'Candidature', value: summary.total, hint: 'In totale', icon: BriefcaseBusiness, tint: '#e0e4fa', ink: '#1c33c8' },
+        { label: 'In corso', value: inProgress, hint: 'Candidate, screening o colloquio', icon: Activity, tint: '#ede9fe', ink: '#6d28d9' },
+        { label: 'Colloqui', value: summary.byStatus.Interview, hint: 'Da affrontare o in corso', icon: MessagesSquare, tint: '#d1fae5', ink: '#047857' },
+        { label: 'Offerte', value: summary.byStatus.Offer, hint: 'Da valutare', icon: Award, tint: '#fef3c7', ink: '#b45309' }
       ]
     : [];
 
+  const hour = new Date().getHours();
+  const greeting = hour < 13 ? 'Buongiorno' : hour < 18 ? 'Buon pomeriggio' : 'Buonasera';
+  const next = summary?.upcoming[0];
+  const intro = !summary
+    ? 'Ecco a che punto è la tua ricerca di lavoro.'
+    : inProgress === 0
+      ? 'Non hai candidature in corso: è un buon momento per cercare nuove offerte.'
+      : `${inProgress === 1 ? 'Hai 1 candidatura in corso' : `Hai ${inProgress} candidature in corso`}${next ? `. Prossimo passo: ${next.nextStep || 'da definire'} (${next.company}, ${formatDate(next.nextStepOn)})` : ''}.`;
+
+  const shortcuts: { tab: AdminTab; label: string; hint: string; icon: LucideIcon; tint: string; ink: string }[] = [
+    { tab: 'applications', label: 'Candidature', hint: 'Stato e prossimi passi', icon: BriefcaseBusiness, tint: '#e0e4fa', ink: '#1c33c8' },
+    { tab: 'discovery', label: 'Job Discovery', hint: 'Cerca nuove offerte', icon: Search, tint: '#cffafe', ink: '#0e7490' },
+    { tab: 'companies', label: 'Company Radar', hint: 'Aziende da tenere d’occhio', icon: Target, tint: '#ffe4e6', ink: '#be123c' },
+    { tab: 'portfolio', label: 'Modifica il portfolio', hint: 'Profilo, esperienze e CV', icon: Palette, tint: '#ede9fe', ink: '#6d28d9' },
+    { tab: 'blog', label: 'Gestisci il blog', hint: 'Articoli e bozze', icon: BookOpen, tint: '#d1fae5', ink: '#047857' }
+  ];
+
   return (
     <div className="space-y-6">
-      <div>
-        <p className="text-xs font-bold uppercase tracking-widest text-primary">Area privata</p>
-        <h1 className="text-3xl font-extrabold tracking-tight">Panoramica</h1>
-        <p className="mt-1 max-w-2xl text-muted-foreground">A che punto è la tua ricerca di lavoro e cosa c’è da fare.</p>
-      </div>
+      <section className="hero-card" aria-label="Riepilogo">
+        <p className="text-xs font-bold uppercase tracking-[0.2em] text-cyan-200">Panoramica</p>
+        <h1 className="mt-2 text-3xl font-extrabold sm:text-4xl">{greeting}.</h1>
+        <p className="mt-2 max-w-2xl text-white/80">{intro}</p>
+        <div className="mt-5 flex flex-wrap gap-3">
+          <Button className="bg-rose-600 text-white hover:bg-rose-700" onClick={() => onNavigate('discovery')}><Search /> Cerca nuove offerte</Button>
+          <Button variant="outline" className="border-white/30 bg-white/10 text-white hover:bg-white/20 hover:text-white" onClick={() => onNavigate('applications')}><CalendarClock /> Vedi le candidature</Button>
+        </div>
+      </section>
 
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       {!summary && !error && <p role="status" className="text-sm text-muted-foreground">Caricamento...</p>}
 
       {summary && (
         <>
-          <ul aria-label="Numeri" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {cards.map(card => (
-              <li key={card.label}>
-                <Card className="h-full">
-                  <CardHeader className="pb-2">
-                    <CardDescription>{card.label}</CardDescription>
-                    <CardTitle className="text-4xl font-black text-primary">{card.value}</CardTitle>
-                  </CardHeader>
-                  <CardContent className="text-xs text-muted-foreground">{card.hint}</CardContent>
-                </Card>
-              </li>
-            ))}
+          <ul aria-label="Numeri" className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+            {cards.map(card => {
+              const Icon = card.icon;
+              return (
+                <li key={card.label}>
+                  <Card className="stat-tile h-full gap-3" style={{ '--tint': card.tint } as React.CSSProperties}>
+                    <CardHeader className="pb-0">
+                      <span className="mb-1 grid size-10 place-items-center rounded-xl" style={{ background: card.tint, color: card.ink }}><Icon className="size-5" aria-hidden="true" /></span>
+                      <CardDescription className="font-medium">{card.label}</CardDescription>
+                      <CardTitle className="text-4xl font-black text-primary">{card.value}</CardTitle>
+                    </CardHeader>
+                    <CardContent className="text-xs text-muted-foreground">{card.hint}</CardContent>
+                  </Card>
+                </li>
+              );
+            })}
           </ul>
 
           <div className="grid gap-6 lg:grid-cols-2">
@@ -211,13 +236,19 @@ export default function Dashboard({ onNavigate }: { onNavigate: (tab: AdminTab) 
       <Card>
         <CardHeader>
           <CardTitle>Vai a</CardTitle>
+          <CardDescription>Le aree che usi di più, a portata di clic.</CardDescription>
         </CardHeader>
-        <CardContent className="flex flex-wrap gap-3">
-          <Button onClick={() => onNavigate('applications')}><BriefcaseBusiness /> Candidature</Button>
-          <Button variant="outline" onClick={() => onNavigate('portfolio')}><Palette /> Modifica il portfolio</Button>
-          <Button variant="outline" onClick={() => onNavigate('blog')}><BookOpen /> Gestisci il blog</Button>
-          <Button variant="outline" onClick={() => onNavigate('discovery')}><Search /> Job Discovery</Button>
-          <Button variant="outline" onClick={() => onNavigate('companies')}><Target /> Company Radar</Button>
+        <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {shortcuts.map(item => {
+            const Icon = item.icon;
+            return (
+              <button key={item.tab} type="button" className="shortcut" onClick={() => onNavigate(item.tab)}>
+                <span className="shortcut-icon" style={{ '--tint': item.tint, '--ink': item.ink } as React.CSSProperties}><Icon className="size-5" aria-hidden="true" /></span>
+                <span className="min-w-0 flex-1"><strong>{item.label}</strong><small>{item.hint}</small></span>
+                <ArrowRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+              </button>
+            );
+          })}
         </CardContent>
       </Card>
     </div>
