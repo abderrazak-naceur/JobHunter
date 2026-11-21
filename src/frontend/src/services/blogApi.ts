@@ -61,6 +61,13 @@ const legacyPalette: typeof homepagePalette = {
 };
 
 /** Colors the owner customized are kept; only values still equal to the old defaults are replaced. */
+/** A menu saved as empty would leave the header without links: fall back to the default menu. */
+export function withDefaultNavigation(settings: BlogSettings): BlogSettings {
+  let links: unknown = [];
+  try { links = JSON.parse(settings.navigationJson); } catch { /* invalid JSON: use the default */ }
+  return Array.isArray(links) && links.length > 0 ? settings : { ...settings, navigationJson: defaultBlogSettings.navigationJson };
+}
+
 export function upgradeLegacyPalette(settings: BlogSettings): BlogSettings {
   if (settings.template !== 'premium-tech') return settings;
   const upgraded = { ...settings };
@@ -115,7 +122,7 @@ async function request<T>(path: string, init: RequestInit = {}, admin = false): 
 }
 
 export const blogApi = {
-  settings: async () => upgradeLegacyPalette({ ...defaultBlogSettings, ...await request<BlogSettings>('/api/v1/blog/settings') }),
+  settings: async () => withDefaultNavigation(upgradeLegacyPalette({ ...defaultBlogSettings, ...await request<BlogSettings>('/api/v1/blog/settings') })),
   saveSettings: (settings: BlogSettings) => request<BlogSettings>('/api/v1/admin/blog/settings', { method: 'PUT', body: JSON.stringify(settings) }, true),
   list: (page = 1, pageSize = 9) => request<BlogPage>(`/api/v1/blog?page=${page}&pageSize=${pageSize}`),
   get: (slug: string) => request<BlogPost>(`/api/v1/blog/${encodeURIComponent(slug)}`),

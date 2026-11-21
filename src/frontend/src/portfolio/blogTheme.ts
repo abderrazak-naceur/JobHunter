@@ -22,14 +22,29 @@ export function readableOn(background: string): string {
   return value !== null && value < 0.4 ? LIGHT_TEXT : DARK_TEXT;
 }
 
+const SANS = 'ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
+
+/** A font name from the admin as a full stack, so a missing font falls back to a similar one and not to the browser's serif. */
+export function fontStack(name: string): string {
+  switch (name) {
+    case 'Inter': return `Inter, ${SANS}`;
+    case 'system': return SANS;
+    case 'Arial': return 'Arial, Helvetica, sans-serif';
+    case 'Georgia': return 'Georgia, "Times New Roman", serif';
+    case 'Roboto': return `Roboto, ${SANS}`;
+    case 'monospace': return 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+    default: return name ? `${name}, ${SANS}` : SANS;
+  }
+}
+
 /** The CSS variables and base styles shared by every public blog page. */
 export function blogThemeStyle(settings: BlogSettings): CSSProperties {
   const width = settings.contentWidth === 'narrow' ? '58rem' : settings.contentWidth === 'standard' ? '72rem' : settings.contentWidth === 'full' ? '100%' : '112rem';
   return {
     backgroundColor: settings.backgroundColor,
-    fontFamily: settings.fontFamily === 'system' ? 'system-ui' : settings.fontFamily,
+    fontFamily: fontStack(settings.fontFamily),
     fontSize: settings.baseFontSize,
-    '--blog-heading-font': settings.headingFontFamily === 'inherit' ? 'inherit' : settings.headingFontFamily,
+    '--blog-heading-font': settings.headingFontFamily === 'inherit' ? 'inherit' : fontStack(settings.headingFontFamily),
     '--blog-primary': settings.primaryColor,
     '--blog-accent': settings.accentColor,
     '--blog-text': settings.textColor,
