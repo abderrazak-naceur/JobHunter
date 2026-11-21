@@ -251,9 +251,9 @@ body { margin: 0; background: var(--color-lav-100); }
 
 
 /* User palette always wins over preset styling, including the darker and editorial templates. */
-[data-blog-template] [data-blog-region="header"] { background: var(--blog-header) !important; color: var(--blog-button-text) !important; border-color: var(--blog-border) !important; }
-[data-blog-template] [data-blog-region="hero"] { background-color: var(--blog-hero) !important; color: var(--blog-button-text) !important; border-color: var(--blog-border) !important; }
-[data-blog-template] [data-blog-region="footer"] { background: var(--blog-footer) !important; color: var(--blog-button-text) !important; border-color: var(--blog-border) !important; }
+[data-blog-template] [data-blog-region="header"] { background: var(--blog-header) !important; color: var(--blog-header-fg, #081355) !important; border-color: var(--blog-border) !important; }
+[data-blog-template] [data-blog-region="hero"] { background-color: var(--blog-hero) !important; color: var(--blog-hero-fg, #081355) !important; border-color: var(--blog-border) !important; }
+[data-blog-template] [data-blog-region="footer"] { background: var(--blog-footer) !important; color: var(--blog-footer-fg, #fff) !important; border-color: var(--blog-border) !important; }
 [data-blog-template] [data-blog-region="card"] { background: var(--blog-card) !important; border-color: var(--blog-border) !important; }
 [data-blog-template] [data-blog-region="article"] { background: var(--blog-surface) !important; border-color: var(--blog-border) !important; color: var(--blog-text) !important; }
 [data-blog-template] [data-blog-region="article"] h1,
@@ -262,20 +262,14 @@ body { margin: 0; background: var(--color-lav-100); }
 [data-blog-template] [data-blog-region="card"] h3 { color: var(--blog-text) !important; }
 [data-blog-template] [data-blog-region="article"] p,
 [data-blog-template] [data-blog-region="card"] p { color: var(--blog-muted) !important; }
-[data-blog-template] [data-blog-region="header"] p,
+[data-blog-template] [data-blog-region="header"] p { color: var(--blog-header-fg, #081355) !important; opacity: .84; }
 [data-blog-template] [data-blog-region="footer"] p,
-[data-blog-template] [data-blog-region="footer"] li,
-[data-blog-template] [data-blog-region="hero"] p { color: var(--blog-button-text) !important; opacity: .84; }
-[data-blog-template] [data-blog-region="article"] a { color: var(--blog-primary) !important; }
+[data-blog-template] [data-blog-region="footer"] li { color: var(--blog-footer-fg, #fff) !important; opacity: .84; }
+[data-blog-template] [data-blog-region="hero"] p { color: var(--blog-hero-fg, #081355) !important; opacity: .84; }
+[data-blog-template] [data-blog-region="article"] a:not([class*="bg-"]) { color: var(--blog-primary) !important; }
 [data-blog-template] [data-blog-region="article"] blockquote { border-color: var(--blog-accent) !important; }
-[data-blog-template] [data-blog-region="header"] a:hover,
-[data-blog-template] [data-blog-region="footer"] a:hover { color: var(--blog-accent) !important; }
 
 [data-blog-template] [data-blog-region="hero"] h1,
 [data-blog-template] [data-blog-region="hero"] h2,
-[data-blog-template] [data-blog-region="hero"] h3 { color: var(--blog-button-text) !important; }
-[data-blog-template] [data-blog-region="header"] a,
-[data-blog-template] [data-blog-region="header"] p,
-[data-blog-template] [data-blog-region="footer"] a,
-[data-blog-template] [data-blog-region="footer"] p,
-[data-blog-template] [data-blog-region="footer"] li { color: var(--blog-button-text) !important; }
+[data-blog-template] [data-blog-region="hero"] h3 { color: var(--blog-hero-fg, #081355) !important; }
+/* Links in header and footer inherit the readable text color computed from their background. */

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { defaultBlogSettings, homepagePalette, upgradeLegacyPalette } from '../services/blogApi';
-import { blogThemeStyle, readableOn } from './blogTheme';
+import { defaultBlogSettings, homepagePalette, upgradeLegacyPalette, withDefaultNavigation } from '../services/blogApi';
+import { blogThemeStyle, fontStack, readableOn } from './blogTheme';
 
 describe('blogTheme', () => {
   it('picks readable text for light and dark backgrounds', () => {
@@ -36,5 +36,26 @@ describe('upgradeLegacyPalette', () => {
     expect(upgradeLegacyPalette({ ...legacy, headerBackgroundColor: '#123456' }).headerBackgroundColor).toBe('#123456');
     const dark = { ...legacy, template: 'developer-dark' as const };
     expect(upgradeLegacyPalette(dark)).toBe(dark);
+  });
+});
+
+describe('fontStack', () => {
+  it('always ends in a generic family, so a missing font never falls back to the browser serif', () => {
+    expect(fontStack('Inter')).toMatch(/^Inter, .*sans-serif$/);
+    expect(fontStack('Georgia')).toMatch(/serif$/);
+    expect(fontStack('monospace')).toMatch(/monospace$/);
+    expect(fontStack('Lato')).toMatch(/^Lato, .*sans-serif$/);
+  });
+});
+
+describe('withDefaultNavigation', () => {
+  it('restores the default menu when the saved one is empty or invalid', () => {
+    expect(withDefaultNavigation({ ...defaultBlogSettings, navigationJson: '[]' }).navigationJson).toBe(defaultBlogSettings.navigationJson);
+    expect(withDefaultNavigation({ ...defaultBlogSettings, navigationJson: 'not json' }).navigationJson).toBe(defaultBlogSettings.navigationJson);
+  });
+
+  it('keeps a menu the owner saved', () => {
+    const custom = { ...defaultBlogSettings, navigationJson: '[{"label":"Home","url":"/"}]' };
+    expect(withDefaultNavigation(custom)).toBe(custom);
   });
 });
