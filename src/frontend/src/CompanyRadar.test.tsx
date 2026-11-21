@@ -128,19 +128,39 @@ describe('CompanyRadar', () => {
     expect(api.update.mock.calls[0][1]).toMatchObject({ followed: false });
   });
 
-  it('deletes only after the user confirms', async () => {
+  it('deletes only after the user confirms in the dialog', async () => {
     listReturns([company()]);
     api.remove.mockResolvedValue(undefined);
-    const confirm = vi.spyOn(window, 'confirm');
     render(<CompanyRadar />);
-    const deleteButton = await screen.findByRole('button', { name: 'Elimina Acme' });
 
-    confirm.mockReturnValueOnce(false);
-    await userEvent.click(deleteButton);
+    await userEvent.click(await screen.findByRole('button', { name: 'Elimina Acme' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Annulla' }));
     expect(api.remove).not.toHaveBeenCalled();
 
-    confirm.mockReturnValueOnce(true);
-    await userEvent.click(deleteButton);
+    await userEvent.click(screen.getByRole('button', { name: 'Elimina Acme' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Elimina' }));
     await waitFor(() => expect(api.remove).toHaveBeenCalledWith('1'));
+  });
+
+  it('filters by priority and by followed, highest priority first', async () => {
+    listReturns([
+      company({ id: '1', name: 'Zeta', priority: 'Bassa', followed: false }),
+      company({ id: '2', name: 'Acme', priority: 'Alta', followed: true }),
+      company({ id: '3', name: 'Beta', priority: 'Media', followed: false })
+    ]);
+    render(<CompanyRadar />);
+    await screen.findByText('Acme');
+
+    const names = Array.from(document.querySelectorAll('[data-slot="card-title"]')).map(item => item.textContent).filter(text => ['Acme', 'Beta', 'Zeta'].includes(text ?? ''));
+    expect(names).toEqual(['Acme', 'Beta', 'Zeta']);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Media' }));
+    expect(screen.queryByText('Acme')).not.toBeInTheDocument();
+    expect(screen.getByText('Beta')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Tutte' }));
+    await userEvent.click(screen.getByRole('button', { name: /Solo seguite/ }));
+    expect(screen.getByText('Acme')).toBeInTheDocument();
+    expect(screen.queryByText('Zeta')).not.toBeInTheDocument();
   });
 });

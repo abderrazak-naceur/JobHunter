@@ -15,18 +15,39 @@ import './styles.css';
 
 const nav: { id: AdminTab; label: string; icon: LucideIcon }[] = [
   { id: 'overview', label: 'Panoramica', icon: LayoutDashboard },
-  { id: 'applications', label: 'Candidature', icon: BriefcaseBusiness },
-  { id: 'portfolio', label: 'Portfolio', icon: Palette },
-  { id: 'blog', label: 'Blog', icon: BookOpen },
-  { id: 'contacts', label: 'Contatti', icon: Users },
   { id: 'discovery', label: 'Job Discovery', icon: Search },
   { id: 'companies', label: 'Company Radar', icon: Target },
+  { id: 'applications', label: 'Candidature', icon: BriefcaseBusiness },
+  { id: 'contacts', label: 'Contatti', icon: Users },
+  { id: 'portfolio', label: 'Portfolio', icon: Palette },
+  { id: 'blog', label: 'Blog', icon: BookOpen },
   { id: 'account', label: 'Sicurezza', icon: KeyRound }
 ];
 
+/** The area named in the address (#candidature...), so a reload or a bookmark returns to it. */
+function tabFromHash(current: AdminTab = 'overview'): AdminTab {
+  const id = window.location.hash.replace('#', '');
+  // Other anchors (such as the skip link, #contenuto) are not areas: stay where we are.
+  return nav.some(item => item.id === id) ? (id as AdminTab) : current;
+}
+
 /** Private area: everything that can be created, edited and deleted lives here. */
 export default function App() {
-  const [tab, setTab] = useState<AdminTab>('overview');
+  const [tab, setTabState] = useState<AdminTab>(tabFromHash);
+  const setTab = (next: AdminTab) => {
+    if (window.location.hash !== '#' + next) window.history.pushState(null, '', '#' + next);
+    setTabState(next);
+  };
+
+  useEffect(() => {
+    const onNavigate = () => setTabState(current => tabFromHash(current));
+    window.addEventListener('popstate', onNavigate);
+    window.addEventListener('hashchange', onNavigate);
+    return () => {
+      window.removeEventListener('popstate', onNavigate);
+      window.removeEventListener('hashchange', onNavigate);
+    };
+  }, []);
   const current = nav.find(item => item.id === tab)!;
   const mainRef = useRef<HTMLElement>(null);
   const firstRender = useRef(true);

@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { BriefcaseBusiness, CalendarDays, CheckCircle2, Clock3, ExternalLink, Plus, RefreshCw, Search, Settings2, Trash2 } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { BriefcaseBusiness, CalendarDays, CheckCircle2, Clock3, ExternalLink, EyeOff, Plus, RefreshCw, Search, Settings2, Trash2, Undo2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -49,6 +49,45 @@ function providerLabel(provider: string): string {
   }
 }
 
+const PAGE_SIZE = 50;
+const SAVED_KEY = 'jobhunter.discovery.saved';
+const DISMISSED_KEY = 'jobhunter.discovery.dismissed';
+
+function loadIds(key: string): string[] {
+  try {
+    const parsed: unknown = JSON.parse(window.localStorage.getItem(key) ?? '[]');
+    return Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+function storeIds(key: string, ids: string[]) {
+  try { window.localStorage.setItem(key, JSON.stringify(ids)); } catch { /* storage non disponibile */ }
+}
+
+function workModeLabel(value: string): string {
+  switch (value.toLowerCase()) {
+    case 'remote': return 'Full remote';
+    case 'hybrid': return 'Ibrido';
+    case 'onsite': return 'In sede';
+    case 'remoteorhybrid': return 'Ibrido o full remote';
+    default: return value;
+  }
+}
+
+function runStatusLabel(status: string): string {
+  switch (status) {
+    case 'Completed': return 'Completata';
+    case 'Failed': return 'Fallita';
+    case 'Running': return 'In corso';
+    case 'PartiallyCompleted': return 'Parziale';
+    default: return status;
+  }
+}
+
+type SortMode = 'published' | 'match';
+
 function isAutomaticSource(source: JobSource): boolean {
   return ['arbeitnow', 'jobicy', 'adzuna', 'jooble'].includes(source.provider.toLowerCase());
 }
@@ -60,30 +99,66 @@ export default function JobDiscovery() {
   const [jobs, setJobs] = useState<JobListing[]>([]);
   const [totalJobs, setTotalJobs] = useState(0);
   const [lastRun, setLastRun] = useState<JobSearchRun | null>(null);
+  const [runs, setRuns] = useState<JobSearchRun[]>([]);
+  const [page, setPage] = useState(1);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [providerFilter, setProviderFilter] = useState('');
+  const [minScoreFilter, setMinScoreFilter] = useState(0);
+  const [sortMode, setSortMode] = useState<SortMode>('published');
+  const [onlyWithSalary, setOnlyWithSalary] = useState(false);
+  const [showDismissed, setShowDismissed] = useState(false);
+  const [dismissedIds, setDismissedIds] = useState<string[]>(() => loadIds(DISMISSED_KEY));
   const [searchTerm, setSearchTerm] = useState('');
   const [publishedFrom, setPublishedFrom] = useState('');
   const [publishedTo, setPublishedTo] = useState('');
   const [sourceDraft, setSourceDraft] = useState<JobSourceInput>(emptySource);
   const [showSourceForm, setShowSourceForm] = useState(false);
   const [showProfileForm, setShowProfileForm] = useState(false);
-  const [savedIds, setSavedIds] = useState<string[]>([]);
+  const [savedIds, setSavedIds] = useState<string[]>(() => loadIds(SAVED_KEY));
   const [loading, setLoading] = useState(true);
   const [searching, setSearching] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
+  // The filters that produced the list on screen: "load more" must continue that list, not the unapplied form.
+  const appliedFilters = useRef<{ search: string; from: string; to: string; threshold: number }>({ search: '', from: '', to: '', threshold: defaultProfile.minimumMatchScore });
+
   async function refreshJobs(term = searchTerm, from = publishedFrom, to = publishedTo, threshold = profileDraft.minimumMatchScore) {
+    appliedFilters.current = { search: term, from, to, threshold };
     const result = await jobDiscoveryApi.jobs({
       search: term,
       publishedFrom: from || undefined,
       publishedTo: to || undefined,
       minimumMatchScore: threshold,
       page: 1,
-      pageSize: 50
+      pageSize: PAGE_SIZE
     });
     setJobs(result.items);
     setTotalJobs(result.totalCount);
+    setPage(1);
+  }
+
+  async function loadMore() {
+    setLoadingMore(true);
+    setError('');
+    try {
+      const result = await jobDiscoveryApi.jobs({
+        search: appliedFilters.current.search,
+        publishedFrom: appliedFilters.current.from || undefined,
+        publishedTo: appliedFilters.current.to || undefined,
+        minimumMatchScore: appliedFilters.current.threshold,
+        page: page + 1,
+        pageSize: PAGE_SIZE
+      });
+      setJobs(current => [...current, ...result.items.filter(item => !current.some(existing => existing.id === item.id))]);
+      setTotalJobs(result.totalCount);
+      setPage(page + 1);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Impossibile caricare altre offerte.');
+    } finally {
+      setLoadingMore(false);
+    }
   }
 
   useEffect(() => {
@@ -102,8 +177,10 @@ export default function JobDiscovery() {
           workMode: selected.workMode, minimumMatchScore: selected.minimumMatchScore, isActive: true
         });
         setSources(results[1]);
+        setRuns(results[2].items);
         setLastRun(results[2].items[0] ?? null);
-        const jobResults = await jobDiscoveryApi.jobs({ minimumMatchScore: selected.minimumMatchScore, page: 1, pageSize: 50 });
+        appliedFilters.current = { search: '', from: '', to: '', threshold: selected.minimumMatchScore };
+        const jobResults = await jobDiscoveryApi.jobs({ minimumMatchScore: selected.minimumMatchScore, page: 1, pageSize: PAGE_SIZE });
         if (active) {
           setJobs(jobResults.items);
           setTotalJobs(jobResults.totalCount);
@@ -130,6 +207,7 @@ export default function JobDiscovery() {
     try {
       const result = await jobDiscoveryApi.search();
       setLastRun(result);
+      setRuns(current => [result, ...current.filter(item => item.id !== result.id)].slice(0, 10));
       await refreshJobs();
       setSources(await jobDiscoveryApi.sources());
       setNotice(result.summary);
@@ -187,6 +265,13 @@ export default function JobDiscovery() {
 
   async function saveJob(job: JobListing) {
     try {
+      // Avoid a second copy of the same posting if it is already among the applications.
+      const existing = await applicationApi.list({ search: job.companyName, pageSize: 100 }).catch(() => null);
+      if (existing?.items.some(item => item.url === job.sourceUrl)) {
+        setSavedIds(current => { const next = current.includes(job.id) ? current : [...current, job.id]; storeIds(SAVED_KEY, next); return next; });
+        setNotice('Questa offerta è già tra le Candidature.');
+        return;
+      }
       await applicationApi.create({
         company: job.companyName,
         role: job.title,
@@ -203,12 +288,51 @@ export default function JobDiscovery() {
         notes: 'Salvata da Job Discovery.',
         offer: null
       });
-      setSavedIds(current => [...current, job.id]);
+      setSavedIds(current => { const next = [...current, job.id]; storeIds(SAVED_KEY, next); return next; });
       setNotice('Offerta aggiunta alle Candidature.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Impossibile salvare la candidatura.');
     }
   }
+
+  function dismissJob(job: JobListing) {
+    setDismissedIds(current => { const next = [...current, job.id]; storeIds(DISMISSED_KEY, next); return next; });
+  }
+
+  function restoreJob(job: JobListing) {
+    setDismissedIds(current => { const next = current.filter(id => id !== job.id); storeIds(DISMISSED_KEY, next); return next; });
+  }
+
+  async function toggleSource(source: JobSource) {
+    setError('');
+    try {
+      const updated = await jobDiscoveryApi.updateSource(source.id, {
+        companyName: source.companyName, provider: source.provider, boardIdentifier: source.boardIdentifier,
+        careersUrl: source.careersUrl, isEnabled: !source.isEnabled
+      });
+      setSources(current => current.map(item => item.id === updated.id ? updated : item));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Aggiornamento fonte non riuscito.');
+    }
+  }
+
+  function resetFilters() {
+    setSearchTerm(''); setPublishedFrom(''); setPublishedTo('');
+    setProviderFilter(''); setMinScoreFilter(0); setSortMode('published'); setOnlyWithSalary(false);
+    void refreshJobs('', '', '').catch(err => setError(err instanceof Error ? err.message : 'Filtri non applicati.'));
+  }
+
+  const providers = useMemo(() => Array.from(new Set(jobs.map(item => item.provider))).sort(), [jobs]);
+  const dismissedCount = jobs.filter(item => dismissedIds.includes(item.id)).length;
+  const visibleJobs = useMemo(() => {
+    const filtered = jobs.filter(item =>
+      (showDismissed || !dismissedIds.includes(item.id)) &&
+      (!providerFilter || item.provider === providerFilter) &&
+      item.matchScore >= minScoreFilter &&
+      (!onlyWithSalary || item.salaryText.trim() !== ''));
+    return sortMode === 'match' ? [...filtered].sort((a, b) => b.matchScore - a.matchScore) : filtered;
+  }, [jobs, dismissedIds, showDismissed, providerFilter, minScoreFilter, onlyWithSalary, sortMode]);
+  const runStartedAt = lastRun ? new Date(lastRun.startedAt).getTime() : null;
 
   async function applyFilters(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -234,7 +358,7 @@ export default function JobDiscovery() {
       </div>
 
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-      {notice && <p role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{notice}</p>}
+      {notice && <p role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-200">{notice}</p>}
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <Card><CardHeader className="pb-2"><CardDescription>Offerte raccolte</CardDescription><CardTitle className="text-3xl">{totalJobs}</CardTitle></CardHeader><CardContent className="text-xs text-muted-foreground">Risultati nell'archivio</CardContent></Card>
@@ -242,6 +366,31 @@ export default function JobDiscovery() {
         <Card><CardHeader className="pb-2"><CardDescription>Fonti attive</CardDescription><CardTitle className="text-3xl">{sources.filter(x => x.isEnabled).length}</CardTitle></CardHeader><CardContent className="text-xs text-muted-foreground">Fonti automatiche e board aziendali</CardContent></Card>
         <Card><CardHeader className="pb-2"><CardDescription>Ultima ricerca</CardDescription><CardTitle className="text-base">{lastRun ? dateTimeLabel(lastRun.completedAt) : 'Mai'}</CardTitle></CardHeader><CardContent className="text-xs text-muted-foreground">{lastRun?.summary ?? 'Non è ancora stata eseguita una ricerca'}</CardContent></Card>
       </div>
+
+      <Card>
+        <CardHeader><CardTitle>Offerte trovate</CardTitle><CardDescription>Mostrate {visibleJobs.length} di {totalJobs} nell'archivio{dismissedCount > 0 && !showDismissed ? ' (' + dismissedCount + ' nascoste)' : ''}. Quando il provider non restituisce una data di pubblicazione, viene indicato esplicitamente.</CardDescription></CardHeader>
+        <CardContent className="space-y-4">
+          <form onSubmit={applyFilters} className="grid gap-3 md:grid-cols-[1fr_170px_170px_auto]">
+            <div className="relative"><Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" /><Input className="pl-9" aria-label="Cerca offerte" placeholder="Ruolo, azienda, località..." value={searchTerm} onChange={e => setSearchTerm(e.target.value)} /></div>
+            <div><Label className="sr-only" htmlFor="jd-from">Pubblicate dal</Label><Input id="jd-from" type="date" aria-label="Pubblicate dal" value={publishedFrom} onChange={e => setPublishedFrom(e.target.value)} /></div>
+            <div><Label className="sr-only" htmlFor="jd-to">Pubblicate fino al</Label><Input id="jd-to" type="date" aria-label="Pubblicate fino al" value={publishedTo} onChange={e => setPublishedTo(e.target.value)} /></div>
+            <Button type="submit" variant="outline">Applica filtri</Button>
+          </form>
+          <div className="flex flex-wrap items-center gap-3 text-sm">
+            <select aria-label="Ordina per" className="h-9 rounded-md border border-input bg-background px-3 text-sm" value={sortMode} onChange={e => setSortMode(e.target.value as SortMode)}><option value="published">Più recenti</option><option value="match">Più compatibili</option></select>
+            <select aria-label="Filtra per fonte" className="h-9 rounded-md border border-input bg-background px-3 text-sm" value={providerFilter} onChange={e => setProviderFilter(e.target.value)}><option value="">Tutte le fonti</option>{providers.map(item => <option key={item} value={item}>{providerLabel(item)}</option>)}</select>
+            <select aria-label="Compatibilità minima" className="h-9 rounded-md border border-input bg-background px-3 text-sm" value={minScoreFilter} onChange={e => setMinScoreFilter(Number(e.target.value))}><option value={0}>Qualsiasi compatibilità</option><option value={50}>Almeno 50%</option><option value={70}>Almeno 70%</option><option value={85}>Almeno 85%</option></select>
+            <label className="inline-flex items-center gap-2"><input type="checkbox" checked={onlyWithSalary} onChange={e => setOnlyWithSalary(e.target.checked)} /> Solo con RAL indicata</label>
+            {dismissedIds.length > 0 && <label className="inline-flex items-center gap-2"><input type="checkbox" checked={showDismissed} onChange={e => setShowDismissed(e.target.checked)} /> Mostra nascoste</label>}
+            <Button type="button" variant="ghost" size="sm" onClick={resetFilters}>Azzera filtri</Button>
+          </div>
+          {loading ? <p role="status" className="text-sm text-muted-foreground">Caricamento offerte...</p> :
+            visibleJobs.length === 0 ? <div className="rounded-lg border border-dashed p-8 text-center"><BriefcaseBusiness className="mx-auto h-8 w-8 text-muted-foreground" /><p className="mt-3 font-medium">{jobs.length === 0 ? "Nessuna offerta nell'archivio" : 'Nessuna offerta con questi filtri'}</p><p className="mt-1 text-sm text-muted-foreground">{jobs.length === 0 ? 'Premi Cerca ora per aggiornare le offerte. Puoi anche ampliare i ruoli o abbassare la compatibilità minima nel profilo.' : 'Prova ad azzerare i filtri o a mostrare le offerte nascoste.'}</p></div> :
+            <div className="space-y-3">{visibleJobs.map(job => <JobCard key={job.id} job={job} isNew={runStartedAt !== null && new Date(job.firstSeenAt).getTime() >= runStartedAt} isSaved={savedIds.includes(job.id)} isDismissed={dismissedIds.includes(job.id)} onSave={() => void saveJob(job)} onDismiss={() => dismissJob(job)} onRestore={() => restoreJob(job)} />)}</div>
+          }
+          {jobs.length < totalJobs && <div className="flex justify-center"><Button variant="outline" onClick={() => void loadMore()} disabled={loadingMore}>{loadingMore ? 'Caricamento...' : 'Carica altre offerte'}</Button></div>}
+        </CardContent>
+      </Card>
 
       <Card>
         <CardHeader className="flex flex-row items-start justify-between gap-3">
@@ -294,7 +443,7 @@ export default function JobDiscovery() {
               {sources.map(source => (
                 <div key={source.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
                   <div className="min-w-0"><p className="font-medium">{source.companyName} <Badge variant="outline" className="ml-2">{isAutomaticSource(source) ? 'Automatica · ' : ''}{providerLabel(source.provider)}</Badge></p><p className="text-xs text-muted-foreground">{isAutomaticSource(source) ? 'Ricerca automatica' : 'Board: ' + source.boardIdentifier} · Ultimo controllo: {dateTimeLabel(source.lastCheckedAt)}</p>{source.lastError && <p className="text-xs text-destructive">{source.lastError}</p>}</div>
-                  <div className="flex items-center gap-2"><Badge variant={source.isEnabled ? 'secondary' : 'outline'}>{source.isEnabled ? 'Attiva' : 'Disattivata'}</Badge>{!isAutomaticSource(source) && <Button variant="ghost" size="icon" aria-label={'Rimuovi ' + source.companyName} onClick={() => void removeSource(source)}><Trash2 /></Button>}</div>
+                  <div className="flex items-center gap-2">{isAutomaticSource(source) ? <Badge variant={source.isEnabled ? 'secondary' : 'outline'}>{source.isEnabled ? 'Attiva' : 'Disattivata'}</Badge> : <Button variant={source.isEnabled ? 'secondary' : 'outline'} size="sm" aria-pressed={source.isEnabled} aria-label={(source.isEnabled ? 'Disattiva ' : 'Attiva ') + source.companyName} onClick={() => void toggleSource(source)}>{source.isEnabled ? 'Attiva' : 'Disattivata'}</Button>}{!isAutomaticSource(source) && <Button variant="ghost" size="icon" aria-label={'Rimuovi ' + source.companyName} onClick={() => void removeSource(source)}><Trash2 /></Button>}</div>
                 </div>
               ))}
             </div>
@@ -303,38 +452,33 @@ export default function JobDiscovery() {
       </Card>
 
       <Card>
-        <CardHeader><CardTitle>Offerte trovate</CardTitle><CardDescription>Ordinate per data di pubblicazione; quando il provider non restituisce una data, viene indicato esplicitamente.</CardDescription></CardHeader>
-        <CardContent className="space-y-4">
-          <form onSubmit={applyFilters} className="grid gap-3 md:grid-cols-[1fr_170px_170px_auto]">
-            <div className="relative"><Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" /><Input className="pl-9" aria-label="Cerca offerte" placeholder="Ruolo, azienda, località..." value={searchTerm} onChange={e => setSearchTerm(e.target.value)} /></div>
-            <div><Label className="sr-only" htmlFor="jd-from">Pubblicate dal</Label><Input id="jd-from" type="date" aria-label="Pubblicate dal" value={publishedFrom} onChange={e => setPublishedFrom(e.target.value)} /></div>
-            <div><Label className="sr-only" htmlFor="jd-to">Pubblicate fino al</Label><Input id="jd-to" type="date" aria-label="Pubblicate fino al" value={publishedTo} onChange={e => setPublishedTo(e.target.value)} /></div>
-            <Button type="submit" variant="outline">Applica filtri</Button>
-          </form>
-          {loading ? <p role="status" className="text-sm text-muted-foreground">Caricamento offerte...</p> :
-            jobs.length === 0 ? <div className="rounded-lg border border-dashed p-8 text-center"><BriefcaseBusiness className="mx-auto h-8 w-8 text-muted-foreground" /><p className="mt-3 font-medium">Nessuna offerta nell'archivio</p><p className="mt-1 text-sm text-muted-foreground">Premi Cerca ora per aggiornare le offerte. Puoi anche ampliare i ruoli o abbassare la compatibilità minima nel profilo.</p></div> :
-            <div className="space-y-3">{jobs.map(job => <JobCard key={job.id} job={job} isSaved={savedIds.includes(job.id)} onSave={() => void saveJob(job)} />)}</div>
-          }
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader><CardTitle>Ultima esecuzione</CardTitle><CardDescription>Storico sintetico delle ricerche effettuate.</CardDescription></CardHeader>
+        <CardHeader><CardTitle>Storico ricerche</CardTitle><CardDescription>Le ultime esecuzioni.</CardDescription></CardHeader>
         <CardContent>
-          {lastRun ? <div className="flex flex-wrap items-center gap-3 text-sm"><Badge variant={lastRun.status === 'Completed' ? 'secondary' : 'outline'}>{lastRun.status}</Badge><span>{dateTimeLabel(lastRun.startedAt)}</span><span>{lastRun.newCount} nuove</span><span>{lastRun.updatedCount} aggiornate</span><span>{lastRun.errorCount} errori</span></div> : <p className="text-sm text-muted-foreground">Nessuna ricerca eseguita.</p>}
+          {runs.length === 0 ? <p className="text-sm text-muted-foreground">Nessuna ricerca eseguita.</p> : (
+            <ul className="divide-y">
+              {runs.map(item => (
+                <li key={item.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2 text-sm">
+                  <Badge variant={item.status === 'Completed' ? 'secondary' : 'outline'}>{runStatusLabel(item.status)}</Badge>
+                  <span>{dateTimeLabel(item.startedAt)}</span>
+                  <span>{item.newCount} nuove</span><span>{item.updatedCount} aggiornate</span>
+                  <span className={item.errorCount > 0 ? 'text-destructive' : ''}>{item.errorCount} errori</span>
+                </li>
+              ))}
+            </ul>
+          )}
         </CardContent>
       </Card>
     </div>
   );
 }
 
-function JobCard({ job, isSaved, onSave }: { job: JobListing; isSaved: boolean; onSave: () => void }) {
+function JobCard({ job, isNew, isSaved, isDismissed, onSave, onDismiss, onRestore }: { job: JobListing; isNew: boolean; isSaved: boolean; isDismissed: boolean; onSave: () => void; onDismiss: () => void; onRestore: () => void }) {
   return (
-    <article className="rounded-lg border p-4">
+    <article className={'rounded-lg border p-4' + (isDismissed ? ' opacity-60' : '')}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2"><h3 className="font-semibold">{job.title}</h3><Badge variant={job.matchScore >= 70 ? 'secondary' : 'outline'}>{job.matchScore}% compatibilità</Badge></div>
-          <p className="mt-1 text-sm text-muted-foreground">{job.companyName}{job.location ? ' · ' + job.location : ''}{job.workMode ? ' · ' + job.workMode : ''}</p>
+          <div className="flex flex-wrap items-center gap-2"><h3 className="font-semibold">{job.title}</h3><Badge variant={job.matchScore >= 70 ? 'secondary' : 'outline'}>{job.matchScore}% compatibilità</Badge>{isNew && <Badge>Nuova</Badge>}</div>
+          <p className="mt-1 text-sm text-muted-foreground">{job.companyName}{job.location ? ' · ' + job.location : ''}{job.workMode ? ' · ' + workModeLabel(job.workMode) : ''}</p>
         </div>
         {job.salaryText && <Badge variant="outline">{job.salaryText}</Badge>}
       </div>
@@ -345,11 +489,24 @@ function JobCard({ job, isSaved, onSave }: { job: JobListing; isSaved: boolean; 
         <span>Fonte: {providerLabel(job.provider)}</span>
       </div>
       {job.matchedKeywords.length > 0 && <div className="mt-3 flex flex-wrap gap-1">{job.matchedKeywords.slice(0, 6).map(keyword => <Badge key={keyword} variant="outline" className="font-normal">{keyword}</Badge>)}</div>}
-      {job.description && <p className="mt-3 line-clamp-3 text-sm text-muted-foreground">{job.description}</p>}
+      {job.description && <JobDescription text={job.description} />}
       <div className="mt-4 flex flex-wrap gap-2">
         <Button asChild size="sm"><a href={job.applyUrl || job.sourceUrl} target="_blank" rel="noopener noreferrer"><ExternalLink /> Candidati sul sito</a></Button>
         <Button size="sm" variant="outline" disabled={isSaved} onClick={onSave}>{isSaved ? <><CheckCircle2 /> Salvata</> : <><Plus /> Salva in Candidature</>}</Button>
+        {isDismissed
+          ? <Button size="sm" variant="ghost" onClick={onRestore}><Undo2 /> Ripristina</Button>
+          : <Button size="sm" variant="ghost" onClick={onDismiss}><EyeOff /> Nascondi</Button>}
       </div>
     </article>
+  );
+}
+
+function JobDescription({ text }: { text: string }) {
+  const [expanded, setExpanded] = useState(false);
+  return (
+    <div className="mt-3">
+      <p className={'text-sm text-muted-foreground' + (expanded ? ' whitespace-pre-line' : ' line-clamp-3')}>{text}</p>
+      {text.length > 240 && <button type="button" className="mt-1 text-xs font-medium text-primary hover:underline" onClick={() => setExpanded(value => !value)}>{expanded ? 'Mostra meno' : 'Leggi tutto'}</button>}
+    </div>
   );
 }

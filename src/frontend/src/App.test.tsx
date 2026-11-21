@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getAccessToken, saveSession } from './auth/session';
 import App from './App';
 
@@ -12,6 +12,8 @@ vi.mock('./CompanyRadar', () => ({ default: () => <p>Pagina company radar</p> })
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() }, Toaster: () => null }));
 
 describe('App (private area)', () => {
+  beforeEach(() => { window.history.replaceState(null, '', '/'); });
+
   it('opens on the overview', () => {
     render(<App />);
 
@@ -32,6 +34,33 @@ describe('App (private area)', () => {
     expect(screen.getByText(expected)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: label })).toHaveAttribute('aria-current', 'page');
     expect(document.querySelector('.crumb')).toHaveTextContent(`Gestione / ${label}`);
+  });
+
+  it('opens the area named in the address and keeps the address in sync', async () => {
+    window.history.replaceState(null, '', '/#applications');
+    render(<App />);
+
+    expect(screen.getByText('Pagina candidature')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Company Radar' }));
+    expect(window.location.hash).toBe('#companies');
+  });
+
+  it('stays on the current area when the skip link changes the address', async () => {
+    render(<App />);
+    await userEvent.click(screen.getByRole('button', { name: 'Candidature' }));
+
+    window.location.hash = '#contenuto';
+    await new Promise(resolve => setTimeout(resolve, 20));
+
+    expect(screen.getByText('Pagina candidature')).toBeInTheDocument();
+  });
+
+  it('lists the job-search areas before portfolio and blog', () => {
+    render(<App />);
+
+    const labels = Array.from(screen.getByRole('navigation', { name: 'Aree di gestione' }).querySelectorAll('button')).map(button => button.textContent);
+    expect(labels.indexOf('Job Discovery')).toBeLessThan(labels.indexOf('Candidature'));
+    expect(labels.indexOf('Candidature')).toBeLessThan(labels.indexOf('Portfolio'));
   });
 
   it('links to the public site and signs out', async () => {

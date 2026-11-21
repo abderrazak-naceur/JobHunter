@@ -2,14 +2,23 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { applicationApi, type ApplicationSummary } from '@/services/applicationApi';
+import { contactApi } from '@/services/contactApi';
+import { jobDiscoveryApi } from '@/services/jobDiscoveryApi';
 import Dashboard from './Dashboard';
 
 vi.mock('@/services/applicationApi', async importOriginal => ({
   ...(await importOriginal<typeof import('@/services/applicationApi')>()),
-  applicationApi: { summary: vi.fn(), analytics: vi.fn() }
+  applicationApi: { summary: vi.fn(), analytics: vi.fn(), list: vi.fn() }
 }));
+vi.mock('@/services/contactApi', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/services/contactApi')>()),
+  contactApi: { summary: vi.fn() }
+}));
+vi.mock('@/services/jobDiscoveryApi', () => ({ jobDiscoveryApi: { jobs: vi.fn() } }));
 
 const api = vi.mocked(applicationApi);
+const contacts = vi.mocked(contactApi);
+const discovery = vi.mocked(jobDiscoveryApi);
 
 const summary: ApplicationSummary = {
   total: 9,
@@ -24,6 +33,9 @@ describe('Dashboard', () => {
   beforeEach(() => {
     vi.resetAllMocks();
     api.summary.mockResolvedValue(summary);
+    api.list.mockResolvedValue({ items: [], page: 1, pageSize: 100, totalCount: 0 });
+    contacts.summary.mockResolvedValue({ total: 0, followUpsDue: 0, nextFollowUps: [] });
+    discovery.jobs.mockResolvedValue({ items: [], page: 1, pageSize: 5, totalCount: 0 });
     api.analytics.mockResolvedValue({ total: 0, applied: 0, responded: 0, responseRatePercent: null, weekly: [], funnel: [], conversions: [], timeInStage: [], bySource: [] });
   });
 
@@ -71,5 +83,40 @@ describe('Dashboard', () => {
     await userEvent.click(screen.getByRole('button', { name: /Company Radar/ }));
 
     expect(navigate.mock.calls.map(call => call[0])).toEqual(['applications', 'portfolio', 'discovery', 'companies']);
+  });
+
+  it('shows compatible offers, contacts to follow up and applications without an answer', async () => {
+    discovery.jobs.mockResolvedValue({
+      items: [{ id: 'j1', title: 'Senior .NET Developer', companyName: 'Example Tech', matchScore: 91 } as never],
+      page: 1, pageSize: 5, totalCount: 1
+    });
+    contacts.summary.mockResolvedValue({
+      total: 2, followUpsDue: 1,
+      nextFollowUps: [{ id: 'c1', name: 'Giulia Rossi', nextFollowUpOn: '2000-01-01' } as never]
+    });
+    api.list.mockResolvedValue({
+      items: [
+        { id: 'old', company: 'Vecchia Srl', role: 'Dev', appliedOn: '2000-01-01', updatedAt: '2999-01-01T00:00:00Z' } as never,
+        { id: 'new', company: 'Recente Spa', role: 'Dev', appliedOn: '2999-01-01', updatedAt: '2000-01-01T00:00:00Z' } as never
+      ],
+      page: 1, pageSize: 100, totalCount: 2
+    });
+    render(<Dashboard onNavigate={() => {}} />);
+
+    expect(await screen.findByText('Senior .NET Developer')).toBeInTheDocument();
+    expect(screen.getByText('91%')).toBeInTheDocument();
+    expect(screen.getByText('Giulia Rossi')).toBeInTheDocument();
+    expect(screen.getByText('Vecchia Srl')).toBeInTheDocument();
+    expect(screen.queryByText('Recente Spa')).not.toBeInTheDocument();
+  });
+
+  it('still renders when the extra cards cannot be loaded', async () => {
+    discovery.jobs.mockRejectedValue(new Error('offline'));
+    contacts.summary.mockRejectedValue(new Error('offline'));
+    api.list.mockRejectedValue(new Error('offline'));
+    render(<Dashboard onNavigate={() => {}} />);
+
+    expect(await screen.findByRole('list', { name: 'Numeri' })).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 });

@@ -3,9 +3,15 @@ import { BookOpen, BriefcaseBusiness, Palette, Search, Target } from 'lucide-rea
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { APPLICATION_STATUSES, applicationApi, type ApplicationSummary } from '@/services/applicationApi';
+import { APPLICATION_STATUSES, applicationApi, type Application, type ApplicationSummary } from '@/services/applicationApi';
+import { contactApi, type ContactSummary } from '@/services/contactApi';
+import { jobDiscoveryApi, type JobListing } from '@/services/jobDiscoveryApi';
 import AnalyticsPanel from './AnalyticsPanel';
 import { formatDate, isOverdue, statusMeta } from './applications/statusMeta';
+
+/** An application still waiting for an answer this many days after the last change. */
+const STALE_AFTER_DAYS = 14;
+const DAY_MS = 86_400_000;
 
 export type AdminTab = 'overview' | 'applications' | 'portfolio' | 'blog' | 'contacts' | 'discovery' | 'companies' | 'account';
 
@@ -13,6 +19,29 @@ export type AdminTab = 'overview' | 'applications' | 'portfolio' | 'blog' | 'con
 export default function Dashboard({ onNavigate }: { onNavigate: (tab: AdminTab) => void }) {
   const [summary, setSummary] = useState<ApplicationSummary | null>(null);
   const [error, setError] = useState('');
+  const [jobs, setJobs] = useState<JobListing[]>([]);
+  const [contacts, setContacts] = useState<ContactSummary | null>(null);
+  const [stale, setStale] = useState<Application[]>([]);
+
+  // These extra cards are a convenience: if one cannot load, it is simply left out.
+  useEffect(() => {
+    let active = true;
+    jobDiscoveryApi.jobs({ minimumMatchScore: 70, page: 1, pageSize: 50 })
+      .then(result => { if (active) setJobs([...result.items].sort((a, b) => b.matchScore - a.matchScore).slice(0, 5)); }).catch(() => undefined);
+    contactApi.summary()
+      .then(result => { if (active) setContacts(result); }).catch(() => undefined);
+    applicationApi.list({ status: 'Applied', page: 1, pageSize: 100 })
+      .then(result => {
+        if (!active) return;
+        const limit = Date.now() - STALE_AFTER_DAYS * DAY_MS;
+        // Waiting time counts from the day it was sent; the last edit is only a fallback.
+        const since = (item: Application) => item.appliedOn ?? item.updatedAt;
+        setStale(result.items
+          .filter(item => new Date(since(item)).getTime() < limit)
+          .sort((a, b) => since(a).localeCompare(since(b))));
+      }).catch(() => undefined);
+    return () => { active = false; };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -106,6 +135,74 @@ export default function Dashboard({ onNavigate }: { onNavigate: (tab: AdminTab) 
               </CardContent>
             </Card>
           </div>
+
+          {(jobs.length > 0 || (contacts?.followUpsDue ?? 0) > 0 || stale.length > 0) && (
+            <div className="grid gap-6 lg:grid-cols-3">
+              {jobs.length > 0 && (
+                <Card>
+                  <CardHeader>
+                    <CardTitle>Offerte compatibili</CardTitle>
+                    <CardDescription>Le più compatibili con il tuo profilo (almeno 70%).</CardDescription>
+                  </CardHeader>
+                  <CardContent className="space-y-3">
+                    <ul className="divide-y">
+                      {jobs.map(job => (
+                        <li key={job.id} className="flex items-center justify-between gap-3 py-2">
+                          <div className="min-w-0">
+                            <p className="truncate font-medium">{job.title}</p>
+                            <p className="truncate text-sm text-muted-foreground">{job.companyName}</p>
+                          </div>
+                          <Badge variant="secondary">{job.matchScore}%</Badge>
+                        </li>
+                      ))}
+                    </ul>
+                    <Button size="sm" variant="outline" onClick={() => onNavigate('discovery')}>Vedi tutte le offerte</Button>
+                  </CardContent>
+                </Card>
+              )}
+              {contacts && contacts.followUpsDue > 0 && (
+                <Card>
+                  <CardHeader>
+                    <CardTitle>Da ricontattare</CardTitle>
+                    <CardDescription>{contacts.followUpsDue === 1 ? '1 persona' : `${contacts.followUpsDue} persone`} oggi o in ritardo.</CardDescription>
+                  </CardHeader>
+                  <CardContent className="space-y-3">
+                    <ul className="divide-y">
+                      {contacts.nextFollowUps.slice(0, 5).map(contact => (
+                        <li key={contact.id} className="flex items-center justify-between gap-3 py-2">
+                          <p className="truncate font-medium">{contact.name}</p>
+                          <span className={`shrink-0 text-sm ${isOverdue(contact.nextFollowUpOn) ? 'font-semibold text-destructive' : 'text-muted-foreground'}`}>{formatDate(contact.nextFollowUpOn)}</span>
+                        </li>
+                      ))}
+                    </ul>
+                    <Button size="sm" variant="outline" onClick={() => onNavigate('contacts')}>Vai ai contatti</Button>
+                  </CardContent>
+                </Card>
+              )}
+              {stale.length > 0 && (
+                <Card>
+                  <CardHeader>
+                    <CardTitle>Senza risposta</CardTitle>
+                    <CardDescription>Inviate da oltre {STALE_AFTER_DAYS} giorni senza novità: forse è ora di un follow-up.</CardDescription>
+                  </CardHeader>
+                  <CardContent className="space-y-3">
+                    <ul className="divide-y">
+                      {stale.slice(0, 5).map(item => (
+                        <li key={item.id} className="flex items-center justify-between gap-3 py-2">
+                          <div className="min-w-0">
+                            <p className="truncate font-medium">{item.company}</p>
+                            <p className="truncate text-sm text-muted-foreground">{item.role}</p>
+                          </div>
+                          <span className="shrink-0 text-sm text-muted-foreground">{formatDate(item.appliedOn)}</span>
+                        </li>
+                      ))}
+                    </ul>
+                    <Button size="sm" variant="outline" onClick={() => onNavigate('applications')}>Controlla l'elenco</Button>
+                  </CardContent>
+                </Card>
+              )}
+            </div>
+          )}
         </>
       )}
 

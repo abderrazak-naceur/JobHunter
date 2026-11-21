@@ -21,7 +21,7 @@ vi.mock('@/services/jobDiscoveryApi', () => ({
 }));
 
 vi.mock('@/services/applicationApi', () => ({
-  applicationApi: { create: vi.fn() }
+  applicationApi: { create: vi.fn(), list: vi.fn() }
 }));
 
 const discovery = vi.mocked(jobDiscoveryApi);
@@ -95,6 +95,7 @@ describe('JobDiscovery', () => {
     discovery.runs.mockResolvedValue({ items: [run], page: 1, pageSize: 10, totalCount: 1 });
     discovery.jobs.mockResolvedValue({ items: [listing], page: 1, pageSize: 50, totalCount: 1 });
     applications.create.mockResolvedValue({} as never);
+    applications.list.mockResolvedValue({ items: [], page: 1, pageSize: 100, totalCount: 0 });
   });
 
   it('shows the source publication date and opens the original application link', async () => {
@@ -153,6 +154,57 @@ describe('JobDiscovery', () => {
       salaryRange: 'RAL 55.000 €'
     })));
     expect(await screen.findByRole('status')).toHaveTextContent('Offerta aggiunta alle Candidature.');
+  });
+
+  it('does not create a duplicate when the offer is already among the applications', async () => {
+    const user = userEvent.setup();
+    window.localStorage.clear();
+    applications.list.mockResolvedValue({ items: [{ url: listing.sourceUrl } as never], page: 1, pageSize: 100, totalCount: 1 });
+    render(<JobDiscovery />);
+
+    await user.click(await screen.findByRole('button', { name: /Salva in Candidature/ }));
+
+    expect(await screen.findByRole('status')).toHaveTextContent('già tra le Candidature');
+    expect(applications.create).not.toHaveBeenCalled();
+    window.localStorage.clear();
+  });
+
+  it('hides a dismissed offer and lets the user restore it', async () => {
+    const user = userEvent.setup();
+    window.localStorage.clear();
+    render(<JobDiscovery />);
+
+    await user.click(await screen.findByRole('button', { name: /Nascondi/ }));
+    expect(screen.queryByRole('heading', { name: 'Senior .NET Developer' })).not.toBeInTheDocument();
+
+    await user.click(screen.getByLabelText('Mostra nascoste'));
+    await user.click(await screen.findByRole('button', { name: /Ripristina/ }));
+    expect(screen.getByRole('heading', { name: 'Senior .NET Developer' })).toBeInTheDocument();
+    window.localStorage.clear();
+  });
+
+  it('enables or disables a source with one click', async () => {
+    const user = userEvent.setup();
+    discovery.updateSource.mockResolvedValue({ ...source, isEnabled: false });
+    render(<JobDiscovery />);
+
+    await user.click(await screen.findByRole('button', { name: 'Disattiva Example Tech' }));
+
+    await waitFor(() => expect(discovery.updateSource).toHaveBeenCalledWith('source-1', expect.objectContaining({ isEnabled: false })));
+    expect(await screen.findByRole('button', { name: 'Attiva Example Tech' })).toBeInTheDocument();
+  });
+
+  it('loads more offers when the archive has more than one page', async () => {
+    const user = userEvent.setup();
+    discovery.jobs
+      .mockResolvedValueOnce({ items: [listing], page: 1, pageSize: 50, totalCount: 2 })
+      .mockResolvedValueOnce({ items: [{ ...listing, id: 'job-2', title: 'Tech Lead' }], page: 2, pageSize: 50, totalCount: 2 });
+    render(<JobDiscovery />);
+
+    await user.click(await screen.findByRole('button', { name: /Carica altre offerte/ }));
+
+    expect(await screen.findByRole('heading', { name: 'Tech Lead' })).toBeInTheDocument();
+    expect(discovery.jobs).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2 }));
   });
 
   it('shows clearly when a provider does not report the publication date', async () => {
