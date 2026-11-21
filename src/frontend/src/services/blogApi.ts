@@ -44,14 +44,37 @@ export type BlogSettings = {
   showFeaturedArticle: boolean; showSidebar: boolean; showAuthorCard: boolean; showFooter: boolean;
   showReadingTime: boolean; showArticleCover: boolean; customCss: string;
 };
+/** The colors of the public homepage, so the blog looks like the same site. */
+export const homepagePalette = {
+  primaryColor: '#1c33c8', accentColor: '#22d3ee', backgroundColor: '#eceefc',
+  textColor: '#081355', mutedTextColor: '#475569', surfaceColor: '#ffffff',
+  headerBackgroundColor: '#ffffff', heroBackgroundColor: '#eceefc', cardBackgroundColor: '#ffffff',
+  footerBackgroundColor: '#030a33', borderColor: '#cdd3f3', buttonTextColor: '#ffffff'
+};
+
+/** The old dark "Premium Tech" defaults. Settings still holding them are moved to the homepage palette. */
+const legacyPalette: typeof homepagePalette = {
+  primaryColor: '#2563eb', accentColor: '#8b5cf6', backgroundColor: '#eef1ff',
+  textColor: '#172554', mutedTextColor: '#64748b', surfaceColor: '#ffffff',
+  headerBackgroundColor: '#050d22', heroBackgroundColor: '#050d22', cardBackgroundColor: '#ffffff',
+  footerBackgroundColor: '#050d22', borderColor: '#dbeafe', buttonTextColor: '#ffffff'
+};
+
+/** Colors the owner customized are kept; only values still equal to the old defaults are replaced. */
+export function upgradeLegacyPalette(settings: BlogSettings): BlogSettings {
+  if (settings.template !== 'premium-tech') return settings;
+  const upgraded = { ...settings };
+  for (const key of Object.keys(legacyPalette) as (keyof typeof legacyPalette)[]) {
+    if (String(settings[key]).toLowerCase() === legacyPalette[key]) upgraded[key] = homepagePalette[key];
+  }
+  return upgraded;
+}
+
 export const defaultBlogSettings: BlogSettings = {
   siteName: 'ZAK NACEUR', authorName: 'Zak Naceur', tagline: 'Developer · Tech Blog',
   logoUrl: '', heroTitle: 'Appunti dal mondo tech.',
   heroDescription: 'Approfondimenti su .NET, architetture software, AI, DevOps e sviluppo di prodotti digitali, con esempi pratici ed esperienze reali.',
-  primaryColor: '#2563eb', accentColor: '#8b5cf6', backgroundColor: '#eef1ff',
-  textColor: '#172554', mutedTextColor: '#64748b', surfaceColor: '#ffffff',
-  headerBackgroundColor: '#050d22', heroBackgroundColor: '#050d22', cardBackgroundColor: '#ffffff',
-  footerBackgroundColor: '#050d22', borderColor: '#dbeafe', buttonTextColor: '#ffffff', template: 'premium-tech',
+  ...homepagePalette, template: 'premium-tech',
   heroEyebrow: 'BLOG · TECNOLOGIA · SVILUPPO', heroImageUrl: '',
   footerDescription: 'Sviluppo software, architetture, AI e prodotti digitali. Idee, esperienze e soluzioni dal mondo tech.',
   copyrightText: 'Tutti i diritti riservati.',
@@ -92,7 +115,7 @@ async function request<T>(path: string, init: RequestInit = {}, admin = false): 
 }
 
 export const blogApi = {
-  settings: async () => ({ ...defaultBlogSettings, ...await request<BlogSettings>('/api/v1/blog/settings') }),
+  settings: async () => upgradeLegacyPalette({ ...defaultBlogSettings, ...await request<BlogSettings>('/api/v1/blog/settings') }),
   saveSettings: (settings: BlogSettings) => request<BlogSettings>('/api/v1/admin/blog/settings', { method: 'PUT', body: JSON.stringify(settings) }, true),
   list: (page = 1, pageSize = 9) => request<BlogPage>(`/api/v1/blog?page=${page}&pageSize=${pageSize}`),
   get: (slug: string) => request<BlogPost>(`/api/v1/blog/${encodeURIComponent(slug)}`),
