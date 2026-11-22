@@ -6,7 +6,7 @@ import Carousel from './Carousel';
 import { portfolio as defaultContent, type PortfolioContent } from './content';
 import { resolveAssetUrl } from '@/services/apiConfig';
 import InteractiveCard from './InteractiveCard';
-import { cardGradients, iconForGroup, initialsOf, isExternal, pluralize, tagStyles } from './helpers';
+import { cardGradients, displayUrl, iconForGroup, initialsOf, isExternal, pluralize, tagStyles } from './helpers';
 import { useScrollProgress } from './hooks';
 import Reveal from './Reveal';
 import './portfolio.css';
@@ -14,6 +14,8 @@ import './portfolio.css';
 type Props = { content?: PortfolioContent };
 
 /** Content width: fluid, edge to edge on every screen, with a generous cap only on ultra-wide monitors. */
+/** The timeline opens with the latest experiences; the older ones are one click away. */
+const INITIAL_EXPERIENCES = 4;
 const wrap = 'mx-auto w-full max-w-[112rem] px-5 sm:px-8 lg:px-12 2xl:px-16';
 
 const focusRing = 'focus-visible:outline-3 focus-visible:outline-offset-4 focus-visible:outline-brand-600';
@@ -79,8 +81,10 @@ export default function PortfolioPage({ content = defaultContent }: Props) {
   const hasBackground = education.length > 0 || certifications.length > 0 || languages.length > 0;
   const progressRef = useScrollProgress<HTMLDivElement>();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [showAllExperiences, setShowAllExperiences] = useState(false);
 
   const allSkills = [...new Set(skillGroups.flatMap(group => group.skills))];
+  const visibleExperiences = showAllExperiences ? experiences : experiences.slice(0, INITIAL_EXPERIENCES);
   const hasContacts = Boolean(email) || links.length > 0;
   const [featured, ...otherProjects] = projects;
 
@@ -301,7 +305,7 @@ export default function PortfolioPage({ content = defaultContent }: Props) {
 
         {/* About */}
         <section aria-labelledby="pf-about" className={`${wrap} py-16 lg:py-24`}>
-          <SectionHeading id="pf-about" eyebrow="Il mio profilo" title="Chi sono" />
+          <SectionHeading id="pf-about" eyebrow="In breve" title="Chi sono" />
           <div className="grid items-start gap-8 lg:grid-cols-12 lg:gap-14">
             <Reveal delay={100} className="lg:col-span-7 xl:col-span-8">
               <p className="text-lg leading-8 text-slate-700 lg:text-xl lg:leading-9 2xl:text-2xl 2xl:leading-10">{summary}</p>
@@ -370,7 +374,7 @@ export default function PortfolioPage({ content = defaultContent }: Props) {
               </div>
 
               <ol className="relative space-y-6 border-l-2 border-brand-200 pl-6 sm:pl-10">
-                {experiences.map((item, index) => (
+                {visibleExperiences.map((item, index) => (
                   <li key={`${item.company}-${item.period}-${index}`} className="relative">
                     <span aria-hidden="true" className="absolute -left-[1.95rem] top-9 h-4 w-4 rounded-full border-4 border-lav-100 bg-brand-600 shadow ring-4 ring-brand-200 sm:-left-[3.05rem]" />
                     <Reveal delay={index * 60}>
@@ -394,6 +398,18 @@ export default function PortfolioPage({ content = defaultContent }: Props) {
                     </Reveal>
                   </li>
                 ))}
+                {experiences.length > INITIAL_EXPERIENCES && (
+                  <li className="relative list-none">
+                    <button
+                      type="button"
+                      aria-expanded={showAllExperiences}
+                      onClick={() => setShowAllExperiences(value => !value)}
+                      className={`rounded-full border-2 border-brand-600 px-6 py-3 text-sm font-extrabold uppercase tracking-wide text-brand-700 transition hover:bg-white ${focusRing}`}
+                    >
+                      {showAllExperiences ? 'Mostra meno' : `Mostra tutte le esperienze (${experiences.length})`}
+                    </button>
+                  </li>
+                )}
               </ol>
             </div>
           </section>
@@ -547,12 +563,14 @@ export default function PortfolioPage({ content = defaultContent }: Props) {
                   <Reveal delay={(index + 1) * 100} className="h-full">
                     <a
                       href={link.url}
+                      aria-label={link.label}
                       {...(isExternal(link.url) ? { target: '_blank', rel: 'noreferrer noopener' } : {})}
                       className={`block h-full rounded-[2rem] ${focusRing}`}
                     >
                       <InteractiveCard className={`card-blue group flex h-full min-h-[14rem] flex-col overflow-hidden rounded-[2rem] p-7 text-white hover:shadow-2xl hover:shadow-brand-800/40 lg:p-9 ${lift}`}>
                         <Link2 size={28} aria-hidden="true" className="text-accent-300" />
                         <span className="mt-6 break-words text-xl font-extrabold [overflow-wrap:anywhere]">{link.label}</span>
+                        {displayUrl(link.url) && <span className="mt-1 break-all text-sm text-white/70">{displayUrl(link.url)}</span>}
                         <span className="mt-auto flex justify-end pt-6"><ArrowCircle light /></span>
                       </InteractiveCard>
                     </a>

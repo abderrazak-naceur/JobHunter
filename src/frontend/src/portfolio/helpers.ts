@@ -18,6 +18,17 @@ export function initialsOf(name: string): string {
   return (words[0][0] + words[words.length - 1][0]).toUpperCase();
 }
 
+/** "https://www.github.com/user/" as "github.com/user", for showing under a link's name. Empty when it is not a web address. */
+export function displayUrl(url: string): string {
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return '';
+    return (parsed.hostname.replace(/^www\./, '') + parsed.pathname).replace(/\/+$/, '');
+  } catch {
+    return '';
+  }
+}
+
 export function isExternal(url: string): boolean {
   return /^https?:\/\//i.test(url);
 }
