@@ -218,6 +218,35 @@ describe('PortfolioPage', () => {
     expect(entries).toEqual(['Dev · Acme', 'Analyst · Beta']);
   });
 
+  it('opens the timeline with the latest four experiences and reveals the rest on request', async () => {
+    const many = Array.from({ length: 6 }, (_, index) => ({ company: `Azienda ${index + 1}`, role: 'Dev', period: `${2020 - index}`, description: '', highlights: [] }));
+    render(<PortfolioPage content={{ ...full, experiences: many }} />);
+    const section = screen.getByRole('region', { name: 'Esperienza' });
+
+    expect(within(section).getAllByRole('heading', { level: 3 })).toHaveLength(4);
+    expect(within(section).getByText(/6 esperienze professionali/)).toBeInTheDocument();
+
+    await userEvent.click(within(section).getByRole('button', { name: 'Mostra tutte le esperienze (6)' }));
+    expect(within(section).getAllByRole('heading', { level: 3 })).toHaveLength(6);
+
+    await userEvent.click(within(section).getByRole('button', { name: 'Mostra meno' }));
+    expect(within(section).getAllByRole('heading', { level: 3 })).toHaveLength(4);
+  });
+
+  it('does not offer "show all" when there are only a few experiences', () => {
+    render(<PortfolioPage content={{ ...full, experiences: [{ company: 'Acme', role: 'Dev', period: '2020', description: '', highlights: [] }] }} />);
+
+    expect(screen.queryByRole('button', { name: /Mostra tutte/ })).not.toBeInTheDocument();
+  });
+
+  it('shows the address under a link card without changing the link name', () => {
+    render(<PortfolioPage content={{ ...full, links: [{ label: 'GitHub', url: 'https://www.github.com/abderrazak-naceur/' }] }} />);
+
+    const contacts = within(screen.getByRole('region', { name: 'Contatti' }));
+    expect(contacts.getByRole('link', { name: 'GitHub' })).toBeInTheDocument();
+    expect(contacts.getByText('github.com/abderrazak-naceur')).toBeInTheDocument();
+  });
+
   it('shows the same text for every visitor even when scroll animations are unavailable', () => {
     render(<PortfolioPage content={full} />);
 
