@@ -1,0 +1,58 @@
+# JobHunter Render Blueprint
+# Deliberately stored at a separate path so the repository's existing root
+# render.yaml (used by another project) remains untouched.
+#
+# This Blueprint provisions a NEW, isolated JobHunter stack in Frankfurt.
+# It does not adopt or modify any existing Render service.
+
+services:
+  - type: web
+    name: jobhunter-api
+    runtime: docker
+    region: frankfurt
+    plan: free
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /health/ready
+    autoDeployTrigger: checksPass
+    envVars:
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production
+      - key: ASPNETCORE_FORWARDEDHEADERS_ENABLED
+        value: "true"
+      - key: ConnectionStrings__DefaultConnection
+        fromDatabase:
+          name: jobhunter-db
+          property: connectionString
+      - key: Admin__Username
+        sync: false
+      - key: Admin__PasswordHash
+        sync: false
+      - key: Jwt__SigningKey
+        generateValue: true
+      - key: Jwt__ExpiryMinutes
+        value: "480"
+      - key: Cors__AllowedOrigins__0
+        value: https://jobhunter-web.onrender.com
+
+  - type: web
+    name: jobhunter-web
+    runtime: static
+    buildCommand: cd src/frontend && npm ci && npm run build
+    staticPublishPath: ./src/frontend/dist
+    autoDeployTrigger: checksPass
+    envVars:
+      - key: VITE_API_BASE_URL
+        value: https://jobhunter-api.onrender.com
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+
+databases:
+  - name: jobhunter-db
+    databaseName: jobhunter
+    user: jobhunter_app
+    plan: free
+    region: frankfurt
+    postgresMajorVersion: "18"
