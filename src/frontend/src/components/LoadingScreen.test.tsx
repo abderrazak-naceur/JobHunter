@@ -19,7 +19,7 @@ describe('LoadingScreen', () => {
     render(<LoadingScreen variant="admin" />);
 
     expect(screen.getByRole('status', { name: 'Preparazione dell’area amministrativa' })).toHaveAttribute('data-variant', 'admin');
-    expect(screen.getByTestId('loading-spinner').textContent).toContain('ZAK');
+    expect(screen.getByTestId('loading-logo')).toHaveAttribute('src', '/brand/an-logo.svg');
     expect(screen.getByText('DEVELOPER PORTFOLIO')).toBeInTheDocument();
     expect(screen.getByText('Preparazione area riservata…')).toBeInTheDocument();
   });
