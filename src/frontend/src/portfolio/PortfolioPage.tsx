@@ -601,7 +601,7 @@ export default function PortfolioPage({ content = defaultContent }: Props) {
         <div className={`${wrap} grid gap-10 py-12 md:grid-cols-3 lg:py-16`}>
           <div>
             <p className="flex items-center gap-3 text-lg font-extrabold text-white">
-              <span aria-hidden="true" className="grid h-10 w-10 place-items-center rounded-xl bg-brand-600 text-sm">{initialsOf(name)}</span>
+              <img src="/brand/an-logo.svg" alt="Logo AN — Abderrazak Naceur" className="h-10 w-12 shrink-0 object-contain" />
               {name}
             </p>
             <p className="mt-3 text-sm">{role}</p>
