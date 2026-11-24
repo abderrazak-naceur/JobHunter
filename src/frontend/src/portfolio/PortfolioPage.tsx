@@ -127,7 +127,7 @@ export default function PortfolioPage({ content = defaultContent }: Props) {
       <header className="sticky top-0 z-40 border-b border-lav-300 bg-white/90 backdrop-blur">
         <div className={`${wrap} flex items-center justify-between gap-4 py-3`}>
           <a href="#top" className={`flex items-center gap-3 font-extrabold text-brand-900 ${focusRing}`}>
-            <span aria-hidden="true" className="grid h-10 w-10 place-items-center rounded-xl bg-brand-600 text-sm text-white">{initialsOf(name)}</span>
+            <img src="/brand/an-mark.svg" alt="AN — Abderrazak Naceur" className="h-10 w-14 object-contain" />
             <span className="hidden sm:inline">{name}</span>
             <span className="sm:hidden">Home</span>
           </a>
@@ -601,7 +601,7 @@ export default function PortfolioPage({ content = defaultContent }: Props) {
         <div className={`${wrap} grid gap-10 py-12 md:grid-cols-3 lg:py-16`}>
           <div>
             <p className="flex items-center gap-3 text-lg font-extrabold text-white">
-              <span aria-hidden="true" className="grid h-10 w-10 place-items-center rounded-xl bg-brand-600 text-sm">{initialsOf(name)}</span>
+              <img src="/brand/an-mark.svg" alt="" className="h-10 w-14 object-contain" />
               {name}
             </p>
             <p className="mt-3 text-sm">{role}</p>
