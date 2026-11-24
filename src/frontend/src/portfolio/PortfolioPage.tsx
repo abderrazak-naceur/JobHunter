@@ -601,7 +601,7 @@ export default function PortfolioPage({ content = defaultContent }: Props) {
         <div className={`${wrap} grid gap-10 py-12 md:grid-cols-3 lg:py-16`}>
           <div>
             <p className="flex items-center gap-3 text-lg font-extrabold text-white">
-              <img src="/brand/an-mark.svg" alt="" className="h-10 w-14 object-contain" />
+              <img src="/brand/an-mark-light.svg" alt="" className="h-10 w-14 object-contain" />
               {name}
             </p>
             <p className="mt-3 text-sm">{role}</p>
