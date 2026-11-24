@@ -54,17 +54,18 @@ Copy this directory to the VM, then:
 
 ## Database migration — copy only, no cutover
 
-The source database has not yet been identified. The Render workspace checked for this project currently has no PostgreSQL instance, so do not assume Render is the source. Identify the actual provider and PostgreSQL major version first.
+The currently known JobHunter source is the local PostgreSQL 18 database named `jobhunter` on the development Windows machine (localhost:5432). The Render workspace checked for this project currently has no PostgreSQL instance; the earlier Render Blueprint only planned a database and has not created it. Before copying, verify that the local database still contains the latest data and check its exact server version. Do not assume the local copy is current if another environment has since received writes.
 
 Safe migration sequence:
-1. Identify the source provider, database name, PostgreSQL major version, approximate size, extensions, and permitted connection method. Never paste credentials into GitHub or chat.
-2. Take a provider-side backup or a `pg_dump -Fc` backup from the source. Keep the source database online and unchanged.
-3. Restore into the new PostgreSQL instance using a temporary restore target or a separate database name. Do not overwrite an existing target database.
-4. Validate schema, row counts, sequences, extensions, indexes, and application read/write tests.
-5. Keep the original source as the rollback copy. Do not change production connection strings until the user explicitly approves cutover.
-6. For final cutover, schedule a short write freeze, take a final dump, restore the delta/final dump, verify, then update the API connection string. Keep the original source intact until the new deployment is proven stable.
+1. On the Windows machine, verify the source with `psql -h localhost -p 5432 -U <source_user> -d jobhunter -c "SHOW server_version;"` and `pg_dump --version`. Use PostgreSQL 18 client tools for the known PostgreSQL 18 source.
+2. Create a portable custom-format backup: `pg_dump -h localhost -p 5432 -U <source_user> -d jobhunter -Fc -f .\jobhunter.dump`. Keep the source database online and unchanged.
+3. Copy `jobhunter.dump` to the VM over SSH/SCP. Do not upload the dump to GitHub.
+4. Start only the target database first: `docker compose up -d db`. Restore into the newly initialized target database: `docker compose exec -T db sh -lc 'pg_restore --no-owner --no-acl --exit-on-error -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < jobhunter.dump`. Do not run the API before restore, because the API applies EF migrations at startup.
+5. Start the API and proxy after the restore: `docker compose up -d --build api caddy`.
+6. Validate schema, row counts, sequences, extensions, indexes, login, and application read/write tests. Keep the original local database as the rollback copy.
+7. Do not change any production connection string or DNS until the user explicitly approves cutover. Keep the original source intact until the new deployment is proven stable.
 
-Use matching PostgreSQL major versions for the initial migration unless a tested upgrade procedure is deliberately chosen. Do not assume a dump/restore is safe until the source version and extensions are known.
+Use PostgreSQL 18 for the target because the known local JobHunter source is PostgreSQL 18. The Compose file mounts the PostgreSQL 18 data directory at `/var/lib/postgresql`, as required by the official image layout for PostgreSQL 18+. If the source version check shows something different, stop and adjust the image and volume path before initializing the target. Do not assume a dump/restore is safe until extensions are checked.
 
 ## Frontend deployment on Cloudflare Pages
 
