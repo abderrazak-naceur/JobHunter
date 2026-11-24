@@ -25,10 +25,8 @@ function readingTime(markdown: string) {
   return Math.max(1, Math.ceil(markdown.trim().split(/\s+/).length / 200));
 }
 
-function BrandMark({ settings }: { settings: BlogSettings }) {
-  if (settings.logoUrl) return <img src={settings.logoUrl} alt="" className="h-10 w-10 shrink-0 rounded-xl object-cover" />;
-  const initials = settings.siteName.split(/\s+/).filter(Boolean).slice(0, 2).map(word => word[0]).join('').toUpperCase() || 'BLOG';
-  return <span aria-hidden="true" className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-600 text-sm font-extrabold text-white" style={{ backgroundColor: settings.primaryColor }}>{initials}</span>;
+function BrandMark({ settings: _settings }: { settings: BlogSettings }) {
+  return <img src="/brand/an-logo.svg" alt="Logo AN — Abderrazak Naceur" className="h-10 w-12 shrink-0 object-contain" />;
 }
 
 function BlogHeader({ settings }: { settings: BlogSettings }) {
