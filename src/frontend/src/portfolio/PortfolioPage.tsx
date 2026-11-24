@@ -127,7 +127,7 @@ export default function PortfolioPage({ content = defaultContent }: Props) {
       <header className="sticky top-0 z-40 border-b border-lav-300 bg-white/90 backdrop-blur">
         <div className={`${wrap} flex items-center justify-between gap-4 py-3`}>
           <a href="#top" className={`flex items-center gap-3 font-extrabold text-brand-900 ${focusRing}`}>
-            <span aria-hidden="true" className="grid h-10 w-10 place-items-center rounded-xl bg-brand-600 text-sm text-white">{initialsOf(name)}</span>
+            <img src="/brand/an-logo.svg" alt="Logo AN — Abderrazak Naceur" className="h-10 w-12 shrink-0 object-contain" />
             <span className="hidden sm:inline">{name}</span>
             <span className="sm:hidden">Home</span>
           </a>
