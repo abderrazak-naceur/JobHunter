@@ -4,7 +4,7 @@ type LoadingScreenProps = {
   variant?: LoadingVariant;
 };
 
-/** Premium circular ZAK loading badge, rendered inline to avoid remote asset dependencies. */
+/** Premium circular AN loading badge using the official personal brand mark. */
 export default function LoadingScreen({ variant = 'portfolio' }: LoadingScreenProps) {
   const isAdmin = variant === 'admin';
   const label = isAdmin ? 'Preparazione dell’area amministrativa' : 'Preparazione del portfolio';
@@ -36,7 +36,7 @@ export default function LoadingScreen({ variant = 'portfolio' }: LoadingScreenPr
         .jh-loader__badge::before { top: -19%; transform: rotate(-28deg); background: linear-gradient(110deg, transparent 15%, rgba(0,105,255,.68), rgba(0,210,255,.12) 70%, transparent); }
         .jh-loader__badge::after { bottom: -23%; transform: rotate(-28deg); background: linear-gradient(110deg, transparent 15%, rgba(0,92,255,.55), rgba(0,210,255,.1) 70%, transparent); }
         .jh-loader__content { width: 78%; position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; }
-        .jh-loader__wordmark { display: block; width: 100%; height: auto; overflow: visible; filter: drop-shadow(0 4px 12px rgba(0,0,0,.35)); }
+        .jh-loader__wordmark { display: block; width: 100%; max-height: 180px; height: auto; object-fit: contain; overflow: visible; filter: drop-shadow(0 4px 12px rgba(0,0,0,.35)); }
         .jh-loader__brand { margin: 7px 0 0; color: #e8f2ff; font-size: clamp(8px, 2.3vw, 11px); font-weight: 600; letter-spacing: .32em; white-space: nowrap; }
         .jh-loader__rule { width: 100%; display: flex; align-items: center; gap: 12px; margin: 0 0 27px; }
         .jh-loader__rule::before, .jh-loader__rule::after { content: ""; height: 1px; flex: 1; background: linear-gradient(90deg, transparent, rgba(206,229,255,.85)); }
@@ -53,23 +53,7 @@ export default function LoadingScreen({ variant = 'portfolio' }: LoadingScreenPr
       <div className="jh-loader" aria-hidden="true">
         <div className="jh-loader__badge" data-testid="loading-spinner">
           <div className="jh-loader__content">
-            <svg className="jh-loader__wordmark" viewBox="0 0 320 112" role="img" aria-label="Logo ZAK">
-              <defs>
-                <linearGradient id="jh-zak-silver" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#ffffff" />
-                  <stop offset="72%" stopColor="#e8f1ff" />
-                  <stop offset="100%" stopColor="#9eb9dc" />
-                </linearGradient>
-                <linearGradient id="jh-zak-blue" x1="0" y1="0" x2="1" y2="1">
-                  <stop offset="0%" stopColor="#0878ff" />
-                  <stop offset="100%" stopColor="#00d4ff" />
-                </linearGradient>
-              </defs>
-              <g fill="url(#jh-zak-silver)" fontFamily="Arial, sans-serif" fontSize="104" fontWeight="800" letterSpacing="-8">
-                <text x="4" y="91">Z</text><text x="102" y="91">A</text><text x="213" y="91">K</text>
-              </g>
-              <path d="M153 61 L170 31 L187 61 L174 61 L170 54 L166 61 Z" fill="url(#jh-zak-blue)" />
-            </svg>
+            <img className="jh-loader__wordmark" data-testid="loading-logo" src="/brand/an-logo.svg" alt="Logo AN — Abderrazak Naceur" />
             <p className="jh-loader__brand">DEVELOPER PORTFOLIO</p>
             <div className="jh-loader__rule" />
             <div className="jh-loader__progress" data-testid="loading-dots"><span /></div>
