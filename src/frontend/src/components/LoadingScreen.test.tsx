@@ -10,6 +10,7 @@ describe('LoadingScreen', () => {
     expect(screen.getByRole('status')).toHaveAttribute('data-variant', 'portfolio');
     expect(screen.getByTestId('loading-logo')).toHaveAttribute('src', '/brand/an-logo.svg');
     expect(screen.getByTestId('loading-ring')).toBeInTheDocument();
+    expect(screen.getByTestId('loading-orbit')).toBeInTheDocument();
     expect(screen.getByText('Caricamento in corso…')).toBeInTheDocument();
     expect(screen.getByTestId('loading-progress')).toHaveAttribute('role', 'progressbar');
     expect(screen.getByTestId('loading-dots').querySelectorAll('span')).toHaveLength(3);
