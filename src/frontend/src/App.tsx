@@ -70,7 +70,7 @@ export default function App() {
       </a>
       <aside className="sidebar">
         <div className="brand">
-          <div className="brand-mark">P</div>
+          <img src="/brand/an-mark.svg" alt="" className="brand-mark object-contain" />
           <div><strong>Portfolio</strong><small>AREA PRIVATA</small></div>
         </div>
         <nav aria-label="Aree di gestione">
