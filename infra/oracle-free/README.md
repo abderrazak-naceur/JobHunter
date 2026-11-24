@@ -74,7 +74,7 @@ Create a Pages project connected to this repository:
 - Root directory: `src/frontend`.
 - Build command: `npm ci && npm run build`.
 - Build output directory: `dist`.
-- Set the frontend API base URL using the environment variable name already consumed by the frontend code. Verify that name in the source before configuring Pages.
+- Set the Pages environment variable `VITE_API_BASE_URL` to `https://<API_DOMAIN>` (the frontend reads this exact variable in `src/frontend/src/services/apiConfig.ts`).
 - Configure SPA fallback/rewrite to `/index.html` if the framework configuration does not already provide it.
 
 ## Rollback and safety boundaries
