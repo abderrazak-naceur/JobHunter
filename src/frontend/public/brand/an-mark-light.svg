@@ -1,8 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 160" role="img" aria-labelledby="title">
 <title id="title">AN — Abderrazak Naceur</title>
-<defs><linearGradient id="blue" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#67e8f9"/><stop offset="1" stop-color="#18bdf0"/></linearGradient></defs>
-<path fill="#ffffff" d="M18 132 86 24c5-8 16-8 21 0l22 35-22 34-13-21-39 60H18Z"/>
-<path fill="#ffffff" d="M86 132 151 27c6-10 21-10 27 0l44 75v30h-43l-29-48-30 48H86Z"/>
-<path fill="url(#blue)" d="M124 24c5-8 17-8 22 0l23 36-21 34-23-36c-7-10-7-24-1-34Z"/>
-<path fill="url(#blue)" d="M179 24h34v108h-34z"/>
+<defs><linearGradient id="blue" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#18c7f4"/><stop offset="1" stop-color="#1552e8"/></linearGradient></defs>
+<path fill="#ffffff" d="M78 18 L15 133 Q12 139 20 138 L59 138 98 78 133 138 171 138 Q178 138 174 131 L111 24 Q100 4 87 4 Q82 4 78 18Z"/>
+<path fill="#ffffff" d="M19 125 Q66 77 117 106 Q145 119 172 137 L139 137 Q106 113 78 115 Q49 115 20 140Z"/>
+<path fill="url(#blue)" d="M117 17 Q124 4 138 12 L221 119 Q235 137 220 145 Q207 153 194 137 L119 42 Q111 29 117 17Z"/>
+<path fill="url(#blue)" d="M194 19 Q194 5 210 5 L224 5 L224 129 Q224 145 209 145 Q194 145 194 129Z"/>
 </svg>
