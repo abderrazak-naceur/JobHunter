@@ -58,13 +58,18 @@ export default function LoadingScreen({ variant = 'portfolio' }: LoadingScreenPr
           filter: drop-shadow(0 0 7px rgba(0,154,255,.48)) drop-shadow(0 0 18px rgba(21,82,238,.22));
           animation: jh-ring-turn 5.5s linear infinite;
         }
+        .jh-loader__orbit-track {
+          position: absolute; z-index: 3; inset: -9px;
+          border-radius: 50%; pointer-events: none;
+          animation: jh-orbit 5.5s linear infinite;
+          will-change: transform;
+        }
         .jh-loader__orbit {
-          position: absolute; z-index: 3; top: 2%; right: 13%;
+          position: absolute; top: 0; left: 50%;
           width: 13px; height: 13px; border-radius: 50%;
+          transform: translate(-50%, -50%);
           background: #fff; border: 2px solid #35d9ff;
           box-shadow: 0 0 8px #27d7ff, 0 0 20px rgba(0,145,255,.85), 0 0 34px rgba(0,145,255,.35);
-          transform-origin: -112px 145px;
-          animation: jh-orbit 5.5s linear infinite;
         }
         .jh-loader__logo-wrap {
           position: relative; z-index: 2; display: grid; place-items: center;
@@ -115,7 +120,7 @@ export default function LoadingScreen({ variant = 'portfolio' }: LoadingScreenPr
           .jh-loader__badge { width: min(70vw, 270px); }
         }
         @media (prefers-reduced-motion: reduce) {
-          .jh-loading, .jh-loader__badge, .jh-loader__ring, .jh-loader__orbit,
+          .jh-loading, .jh-loader__badge, .jh-loader__ring, .jh-loader__orbit-track,
           .jh-loader__wordmark, .jh-loader__progress span, .jh-loader__dots span { animation: none; }
         }
       `}</style>
@@ -123,7 +128,7 @@ export default function LoadingScreen({ variant = 'portfolio' }: LoadingScreenPr
       <div className="jh-loader" aria-hidden="true">
         <div className="jh-loader__badge" data-testid="loading-spinner">
           <div className="jh-loader__ring" data-testid="loading-ring" />
-          <div className="jh-loader__orbit" />
+          <div className="jh-loader__orbit-track" data-testid="loading-orbit"><span className="jh-loader__orbit" /></div>
           <div className="jh-loader__logo-wrap">
             <img className="jh-loader__wordmark" data-testid="loading-logo" src="/brand/an-logo.svg" alt="Logo AN — Abderrazak Naceur" />
           </div>
