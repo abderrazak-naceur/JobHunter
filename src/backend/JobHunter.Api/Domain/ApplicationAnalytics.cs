@@ -52,7 +52,7 @@ public static class ApplicationAnalytics
             applied,
             responded,
             applied == 0 ? null : Math.Round(100.0 * responded / applied, 1),
-            WeeklyApplications(applications, today),
+            WeeklyApplications(applications.Where(a => reached[a.Id] >= 0), today),
             funnel,
             conversions,
             AverageDaysInStage(applications, nowUtc),
@@ -67,7 +67,10 @@ public static class ApplicationAnalytics
         return deepest;
     }
 
-    /// <summary>Applications sent per week (weeks start on Monday), oldest first, always <see cref="WeeksShown"/> entries.</summary>
+    /// <summary>
+    /// Applications sent per week (weeks start on Monday), oldest first, always <see cref="WeeksShown"/> entries.
+    /// The caller passes only the ones that were really sent: a saved job with a date does not count.
+    /// </summary>
     private static List<WeekCountResponse> WeeklyApplications(IEnumerable<JobApplication> applications, DateOnly today)
     {
         var thisWeek = StartOfWeek(today);

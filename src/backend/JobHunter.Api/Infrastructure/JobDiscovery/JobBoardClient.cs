@@ -392,8 +392,16 @@ public sealed class JobBoardClient(HttpClient httpClient, IConfiguration? config
         return range + " €";
     }
 
-    private static string PlainText(string value) =>
-        Regex.Replace(WebUtility.HtmlDecode(value), "<[^>]+>", " ").Trim();
+    /// <summary>
+    /// Turns provider HTML into readable text. Some feeds encode it twice (&amp;amp;nbsp;), so it is cleaned in two passes.
+    /// Line breaks are kept; other runs of whitespace, non-breaking spaces included, become one space.
+    /// </summary>
+    internal static string PlainText(string value)
+    {
+        for (var pass = 0; pass < 2; pass++)
+            value = Regex.Replace(WebUtility.HtmlDecode(value), "<[^>]+>", " ");
+        return Regex.Replace(WebUtility.HtmlDecode(value), @"[^\S\r\n]+", " ").Trim();
+    }
 
     private static string NormalizeWorkMode(string value) => value.Trim().ToLowerInvariant() switch
     {

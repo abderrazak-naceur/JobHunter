@@ -59,7 +59,7 @@ export default function PortfolioAdmin() {
       </div>
 
       <Tabs defaultValue="profilo">
-        <TabsList className="flex h-auto flex-wrap justify-start">
+        <TabsList className="flex w-full flex-wrap justify-start group-data-[orientation=horizontal]/tabs:h-auto [&>button]:h-8 [&>button]:flex-none">
           <TabsTrigger value="profilo">Profilo</TabsTrigger>
           <TabsTrigger value="cv-builder">CV Builder</TabsTrigger>
           <TabsTrigger value="ai-writer">AI Writer</TabsTrigger>

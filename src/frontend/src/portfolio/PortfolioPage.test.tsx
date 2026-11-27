@@ -139,7 +139,8 @@ describe('PortfolioPage', () => {
   it('shows no photo element when none is set', () => {
     render(<PortfolioPage content={{ ...full, photoUrl: null }} />);
 
-    expect(screen.queryByRole('img')).not.toBeInTheDocument();
+    // The AN logo in the header and footer is always there; only the profile photo must be absent.
+    expect(screen.queryByRole('img', { name: /Foto di/ })).not.toBeInTheDocument();
   });
 
   it('features the first project and lists the others as cards with a link', () => {

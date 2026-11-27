@@ -52,6 +52,21 @@ public sealed class ApplicationAnalyticsTests
     }
 
     [Fact]
+    public void Weekly_IgnoresJobsNeverSent_EvenWhenTheyHaveADate()
+    {
+        var date = new DateOnly(2026, 11, 10);
+        var result = ApplicationAnalytics.Compute(
+        [
+            App("Saved", appliedOn: date),
+            App("Withdrawn", appliedOn: date, history: [(null, "Saved", 5), ("Saved", "Withdrawn", 1)]),
+            App("Rejected", appliedOn: date, history: [(null, "Applied", 5), ("Applied", "Rejected", 1)])
+        ], Now);
+
+        Assert.Equal(1, result.Applied);
+        Assert.Equal(1, result.Weekly.Sum(w => w.Count));
+    }
+
+    [Fact]
     public void Funnel_CountsEveryApplicationThatReachedAStage_EvenIfItSkippedOnes()
     {
         var result = ApplicationAnalytics.Compute(
