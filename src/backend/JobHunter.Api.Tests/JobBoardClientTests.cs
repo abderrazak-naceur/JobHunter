@@ -104,6 +104,26 @@ public sealed class JobBoardClientTests
     }
 
     [Fact]
+    public async Task Description_IsCleanedEvenWhenTheFeedEncodesItTwice()
+    {
+        const string json = """
+            {
+              "data":[{
+                "slug":"double-encoded",
+                "title":"Senior .NET Engineer",
+                "url":"https://www.arbeitnow.com/jobs/double-encoded",
+                "description":"&lt;p&gt;Build&amp;nbsp; &amp;nbsp;APIs &amp;amp; services&lt;/p&gt;"
+              }]
+            }
+            """;
+        var results = await Create(json).FetchAsync(
+            new JobSource { Provider = "arbeitnow", BoardIdentifier = "europe" },
+            null, CancellationToken.None);
+
+        Assert.Equal("Build APIs & services", Assert.Single(results).Description);
+    }
+
+    [Fact]
     public async Task Jobicy_MapsRemoteEuropeanJobsAndKeepsTheCanonicalListingUrl()
     {
         const string json = """

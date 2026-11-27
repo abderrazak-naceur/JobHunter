@@ -204,7 +204,7 @@ public sealed class JobDiscoveryService(
             var score = MatchScore(x, profile, out var matched);
             return new JobListingResponse(
                 x.Id, x.ExternalId, x.Title, x.CompanyName, source?.Provider ?? string.Empty,
-                x.Location, x.WorkMode, x.SalaryText, x.Description, x.SourceUrl, x.ApplyUrl,
+                x.Location, x.WorkMode, x.SalaryText, JobBoardClient.PlainText(x.Description), x.SourceUrl, x.ApplyUrl,
                 x.PublishedAt, x.SourceUpdatedAt, x.FirstSeenAt, x.LastSeenAt, score, matched);
         })
         .Where(x => x.MatchScore >= threshold)
