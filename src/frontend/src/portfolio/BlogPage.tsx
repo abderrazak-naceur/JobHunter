@@ -25,7 +25,7 @@ function readingTime(markdown: string) {
   return Math.max(1, Math.ceil(markdown.trim().split(/\s+/).length / 200));
 }
 
-function BrandMark({ settings: _settings }: { settings: BlogSettings }) {
+function BrandMark() {
   return <img src="/brand/an-logo.svg" alt="Logo AN — Abderrazak Naceur" className="h-10 w-12 shrink-0 object-contain" />;
 }
 
@@ -43,7 +43,7 @@ function BlogHeader({ settings }: { settings: BlogSettings }) {
       <header data-blog-region="header" data-header-style={settings.headerStyle} className="sticky top-0 z-40 border-b bg-white/90 backdrop-blur">
         <div className={`${wrap} flex items-center justify-between gap-4 py-3`}>
           <a href="/" aria-label={`${settings.siteName}, homepage`} className={`flex items-center gap-3 font-extrabold ${focusRing}`}>
-            <BrandMark settings={settings} />
+            <BrandMark />
             <span className="hidden sm:inline">{settings.siteName}</span>
           </a>
           <nav aria-label="Navigazione principale" className="hidden items-center gap-1 lg:flex">
@@ -140,7 +140,7 @@ function BlogFooter({ settings }: { settings: BlogSettings }) {
     <footer data-blog-region="footer">
       <div className={`${wrap} grid gap-10 py-12 sm:grid-cols-2 lg:grid-cols-4 lg:py-16`}>
         <div className="sm:col-span-2 lg:col-span-1">
-          <div className="flex items-center gap-3"><BrandMark settings={settings} /><div><p className="font-extrabold">{settings.siteName}</p><p className="text-xs">{settings.tagline}</p></div></div>
+          <div className="flex items-center gap-3"><BrandMark /><div><p className="font-extrabold">{settings.siteName}</p><p className="text-xs">{settings.tagline}</p></div></div>
           <p className="mt-4 max-w-xs text-sm leading-6">{settings.footerDescription}</p>
         </div>
         <div><h2 className={heading}>Navigazione</h2><ul className="mt-4 space-y-2 text-sm">{parseLinks(settings.navigationJson).map((item, index) => <li key={item.url + index}><a className={link} href={item.url}>{item.label}</a></li>)}</ul></div>
@@ -200,7 +200,7 @@ export function BlogIndexPage() {
               {otherPosts.length > 0 && <div className="blog-post-grid grid gap-5">{otherPosts.map(post => <ArticleCard key={post.id} post={post} settings={settings} />)}</div>}
             </div>
             {settings.showSidebar && <aside className="grid gap-5 sm:grid-cols-2 xl:grid-cols-1">
-              {settings.showAuthorCard && <section className="rounded-[1.6rem] border border-lav-300 bg-white p-6 shadow-[0_10px_30px_rgba(30,41,91,.09)]"><div className="flex items-center gap-4"><BrandMark settings={settings} /><div><h2 className="font-extrabold text-brand-900">{settings.authorName}</h2><p className="mt-1 text-xs font-semibold text-brand-700">{settings.tagline}</p></div></div><p className="mt-5 text-sm leading-6 text-slate-600">{settings.footerDescription}</p><a href="/#chi-sono" className="mt-5 inline-flex items-center gap-2 text-sm font-extrabold text-brand-700 hover:text-brand-900">Scopri il mio profilo <ArrowRight size={15} /></a></section>}
+              {settings.showAuthorCard && <section className="rounded-[1.6rem] border border-lav-300 bg-white p-6 shadow-[0_10px_30px_rgba(30,41,91,.09)]"><div className="flex items-center gap-4"><BrandMark /><div><h2 className="font-extrabold text-brand-900">{settings.authorName}</h2><p className="mt-1 text-xs font-semibold text-brand-700">{settings.tagline}</p></div></div><p className="mt-5 text-sm leading-6 text-slate-600">{settings.footerDescription}</p><a href="/#chi-sono" className="mt-5 inline-flex items-center gap-2 text-sm font-extrabold text-brand-700 hover:text-brand-900">Scopri il mio profilo <ArrowRight size={15} /></a></section>}
               <section className="card-blue overflow-hidden rounded-[1.6rem] p-6 text-white shadow-[0_12px_35px_rgba(8,19,85,.25)]"><div className="flex items-center gap-2 text-cyan-200"><FolderOpen size={18} /><span className="text-xs font-extrabold uppercase tracking-[.18em]">Esplora</span></div><h2 className="mt-3 text-xl font-extrabold">Categorie</h2><div className="mt-4 flex flex-wrap gap-2">{(categories.length ? categories : categoriesFallback).map(category => <button key={category} type="button" onClick={() => { setSelectedCategory(category); window.scrollTo({ top: 0, behavior: 'smooth' }); }} className="rounded-full border border-white/15 bg-white/10 px-3 py-2 text-xs font-bold text-white transition hover:border-cyan-200 hover:bg-cyan-300/15">{category}</button>)}</div></section>
             </aside>}
           </div>
@@ -340,7 +340,7 @@ export function BlogArticlePage({ slug }: { slug: string }) {
               <MarkdownBody markdown={post.contentMarkdown} />
               <div className="mt-12 border-t border-slate-100 pt-7"><p className="text-sm font-bold text-slate-500">Hai trovato utile questo articolo?</p><a href="/#contatti" className="mt-3 inline-flex items-center gap-2 rounded-full bg-rose-600 px-5 py-3 text-sm font-extrabold text-white shadow-lg transition hover:bg-rose-700">Parliamone <ArrowRight size={16} /></a></div>
             </article>
-            {settings.showSidebar && <aside className="grid gap-5 lg:sticky lg:top-24"><ArticleContents markdown={post.contentMarkdown} />{settings.showAuthorCard && <section className="rounded-2xl border border-lav-300 bg-white p-5 shadow-sm"><div className="flex items-center gap-3"><BrandMark settings={settings} /><div><h2 className="font-extrabold text-brand-900">{settings.authorName}</h2><p className="text-xs text-slate-500">{settings.tagline}</p></div></div><p className="mt-4 text-sm leading-6 text-slate-600">{settings.footerDescription}</p><a href="/#chi-sono" className="mt-4 inline-flex items-center gap-2 text-sm font-bold text-brand-700">Profilo completo <ArrowRight size={14} /></a></section>}</aside>}
+            {settings.showSidebar && <aside className="grid gap-5 lg:sticky lg:top-24"><ArticleContents markdown={post.contentMarkdown} />{settings.showAuthorCard && <section className="rounded-2xl border border-lav-300 bg-white p-5 shadow-sm"><div className="flex items-center gap-3"><BrandMark /><div><h2 className="font-extrabold text-brand-900">{settings.authorName}</h2><p className="text-xs text-slate-500">{settings.tagline}</p></div></div><p className="mt-4 text-sm leading-6 text-slate-600">{settings.footerDescription}</p><a href="/#chi-sono" className="mt-4 inline-flex items-center gap-2 text-sm font-bold text-brand-700">Profilo completo <ArrowRight size={14} /></a></section>}</aside>}
           </div>
         </>}
       </main>
