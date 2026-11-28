@@ -14,6 +14,32 @@ public sealed class JobDiscoveryService(
     IConfiguration configuration,
     ILogger<JobDiscoveryService> logger)
 {
+    /// <summary>An unfinished run older than this is considered abandoned (restart, lost connection).</summary>
+    private static readonly TimeSpan RunningWindow = TimeSpan.FromMinutes(15);
+
+    // The API runs as a single instance: this closes the gap between checking for a running search and recording one.
+    private static readonly SemaphoreSlim ScheduledGate = new(1, 1);
+
+    /// <summary>Runs a search for the scheduler, unless another one is still in progress.</summary>
+    public async Task<ScheduledSearchResponse> SearchIfIdleAsync(CancellationToken cancellationToken)
+    {
+        var skipped = new ScheduledSearchResponse(true, null);
+        if (!await ScheduledGate.WaitAsync(0, cancellationToken)) return skipped;
+        try
+        {
+            // DateTimeOffset comparison is not supported by the SQLite provider used in tests: filtered in memory.
+            var unfinished = await db.JobSearchRuns.AsNoTracking()
+                .Where(x => x.CompletedAt == null).Select(x => x.StartedAt).ToListAsync(cancellationToken);
+            if (unfinished.Any(x => x > DateTimeOffset.UtcNow - RunningWindow)) return skipped;
+
+            return new ScheduledSearchResponse(false, await SearchAsync(cancellationToken));
+        }
+        finally
+        {
+            ScheduledGate.Release();
+        }
+    }
+
     public async Task<JobSearchRunResponse> SearchAsync(CancellationToken cancellationToken)
     {
         var run = new JobSearchRun();

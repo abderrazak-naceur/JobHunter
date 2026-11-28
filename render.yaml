@@ -22,6 +22,8 @@ services:
         generateValue: true
       - key: Jwt__ExpiryMinutes
         value: "480"
+      - key: JobDiscovery__ScheduleKey
+        sync: false
       - key: Cors__AllowedOrigins__0
         value: https://portafoglio-web-blu5.onrender.com
       - key: Cors__AllowedOrigins__1

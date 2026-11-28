@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.RegularExpressions;
 using JobHunter.Api.Contracts;
 using JobHunter.Api.Domain;
@@ -11,6 +13,8 @@ namespace JobHunter.Api.Endpoints;
 public static class JobDiscoveryEndpoints
 {
     public const string SearchRateLimitPolicy = "job-discovery-search";
+    public const string ScheduleKeyHeader = "X-Scan-Key";
+    public const string ScheduleKeySetting = "JobDiscovery:ScheduleKey";
 
     public static IEndpointRouteBuilder MapJobDiscoveryEndpoints(this IEndpointRouteBuilder endpoints)
     {
@@ -99,6 +103,20 @@ public static class JobDiscoveryEndpoints
         group.MapPost("/search", async (JobDiscoveryService service, CancellationToken ct) =>
             Results.Ok(await service.SearchAsync(ct))).RequireRateLimiting(SearchRateLimitPolicy);
 
+        // Called by the scheduler, which has no admin login: protected by a shared key instead.
+        // Mapped outside the group so that only this route is anonymous.
+        endpoints.MapPost("/api/v1/job-discovery/scheduled-search", async (
+                HttpRequest request, IConfiguration configuration, JobDiscoveryService service, CancellationToken ct) =>
+            {
+                var expected = configuration[ScheduleKeySetting];
+                if (string.IsNullOrWhiteSpace(expected)) return Results.NotFound();
+                if (!KeyMatches(request.Headers[ScheduleKeyHeader].ToString(), expected)) return Results.Unauthorized();
+                return Results.Ok(await service.SearchIfIdleAsync(ct));
+            })
+            .WithTags("Job Discovery")
+            .AllowAnonymous()
+            .RequireRateLimiting(SearchRateLimitPolicy);
+
         group.MapGet("/jobs", async (
             string? search, DateOnly? publishedFrom, DateOnly? publishedTo,
             int? minimumMatchScore, int? page, int? pageSize,
@@ -123,6 +141,12 @@ public static class JobDiscoveryEndpoints
 
         return endpoints;
     }
+
+    // Hashing first gives equal lengths, so the comparison time says nothing about the key.
+    private static bool KeyMatches(string provided, string expected) =>
+        CryptographicOperations.FixedTimeEquals(
+            SHA256.HashData(Encoding.UTF8.GetBytes(provided)),
+            SHA256.HashData(Encoding.UTF8.GetBytes(expected)));
 
     private static void Apply(JobSearchProfile profile, SearchProfileRequest request)
     {

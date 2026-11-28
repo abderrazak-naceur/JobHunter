@@ -1,0 +1,58 @@
+name: Job scan
+
+# Every 3 hours asks the API to download the latest job postings.
+# Needs the Actions secret JOB_SCAN_KEY and the Actions variable JOB_SCAN_URL; see docs/JOB-DISCOVERY-SETUP.md.
+on:
+  schedule:
+    - cron: '17 */3 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: job-scan
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    name: Run scheduled search
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      SCAN_KEY: ${{ secrets.JOB_SCAN_KEY }}
+      SCAN_URL: ${{ vars.JOB_SCAN_URL }}
+    steps:
+      - name: Call the API
+        run: |
+          if [ -z "$SCAN_KEY" ] || [ -z "$SCAN_URL" ]; then
+            echo "::warning::JOB_SCAN_KEY or JOB_SCAN_URL is not set: skipping the job scan."
+            exit 0
+          fi
+          base="${SCAN_URL%/}"
+
+          # The free backend sleeps when idle: wait until it answers.
+          curl --fail --silent --show-error --max-time 60 \
+            --retry 6 --retry-delay 20 --retry-all-errors \
+            --output /dev/null "$base/health/ready"
+
+          # Retrying is safe: the API skips a search while another one is running.
+          if ! curl --fail-with-body --silent --show-error --max-time 300 \
+            --retry 2 --retry-delay 60 --retry-all-errors \
+            --request POST --header "X-Scan-Key: $SCAN_KEY" \
+            --output result.json "$base/api/v1/job-discovery/scheduled-search"; then
+            cat result.json 2>/dev/null || true
+            echo "::error::The scheduled search request failed."
+            exit 1
+          fi
+
+          cat result.json
+          echo
+          if jq -e '.skipped == true' result.json > /dev/null; then
+            echo "::notice::Another search is still running: skipped."
+          elif jq -e '.run.status == "Failed"' result.json > /dev/null; then
+            echo "::error::Every job source failed."
+            exit 1
+          elif ! jq -e '.run.status' result.json > /dev/null; then
+            echo "::error::Unexpected answer from the API."
+            exit 1
+          fi
