@@ -78,3 +78,6 @@ public sealed record JobSearchRunResponse(
     int UpdatedCount,
     int ErrorCount,
     string Summary);
+
+/// <summary>Outcome of a scheduled search; <c>Run</c> is null when it was skipped.</summary>
+public sealed record ScheduledSearchResponse(bool Skipped, JobSearchRunResponse? Run);

@@ -52,9 +52,34 @@ The profile can be edited from the Job Discovery page. Salary and work-mode filt
 
 Submitting the application remains a user-controlled action. Job Discovery does not collect credentials for job portals or submit applications automatically.
 
+## Scheduled search
+
+The GitHub Actions workflow `.github/workflows/job-scan.yml` calls `POST /api/v1/job-discovery/scheduled-search` every 3 hours (and on demand with **Run workflow**). It is needed because the free Render backend sleeps when idle, so a timer inside the API would not fire.
+
+The endpoint needs no admin login, only the `X-Scan-Key` header:
+
+| Case | Answer |
+|---|---|
+| Key not configured on the API | 404 |
+| Missing or wrong key | 401 |
+| A search started less than 15 minutes ago is still running | 200, `skipped: true` |
+| Otherwise | 200, `skipped: false` and the run summary |
+
+It allows 5 requests per minute per client.
+
+Setup (use the same long random key in both places, and never commit it):
+
+| Where | Name | Value |
+|---|---|---|
+| Render, API service | `JobDiscovery__ScheduleKey` | The key |
+| GitHub, Actions secrets | `JOB_SCAN_KEY` | The same key |
+| GitHub, Actions variables | `JOB_SCAN_URL` | API base address, for example `https://example.onrender.com` |
+
+While the GitHub values are missing the workflow only logs a warning. It fails when the API does not answer successfully or every source fails. GitHub may start scheduled runs a few minutes late.
+
 ## Not included yet
 
-- Recurring or scheduled searches and notifications (planned under TASK-030).
+- Notifications about new jobs (planned under TASK-030).
 - Automatic company-board discovery for every employer.
 - Global search across LinkedIn or Indeed. Their pages are not scraped; integrations require an official permitted API/feed.
 - Cross-provider duplicate grouping.
