@@ -1,0 +1,78 @@
+# RAG Assistant — design and implementation plan
+
+## Goal
+
+Add a private **RAG Assistant** area to JobHunter. The first release is a useful, provider-backed retrieval workflow for the owner's career knowledge: interview notes, technical study material, architecture notes and reference documents.
+
+This is not a loan-origination feature and it must not ingest identity documents, payslips, permits, bank statements or other sensitive customer data. JobHunter is a personal career-management application.
+
+## Existing platform
+
+- Frontend: React + TypeScript + Vite.
+- Backend: ASP.NET Core 10 Minimal API.
+- Database: PostgreSQL via EF Core 10 / Npgsql.
+- Existing AI integration: server-side OpenAI-compatible Chat Completions provider (AI:ApiKey, AI:Model, optional AI:Endpoint).
+- Admin endpoints require the existing JWT authentication fallback policy.
+
+## MVP architecture
+
+1. Admin uploads a `.txt` or `.md` knowledge document.
+2. API validates file size, extension and UTF-8 content; stores document metadata and extracted plain text in PostgreSQL.
+3. Application splits text into deterministic overlapping chunks and persists them.
+4. User asks a question in the RAG Assistant section.
+5. Backend retrieves the most relevant chunks using PostgreSQL full-text search (English/Italian simple configuration as a baseline).
+6. Backend passes only retrieved context plus the question to the configured AI provider.
+7. UI displays the answer and source document/chunk references.
+
+The MVP deliberately uses PostgreSQL full-text retrieval to avoid adding an always-required Azure resource or new package. The retrieval abstraction should allow Azure AI Search/vector search to be added later without changing the UI contract.
+
+## Persistence model
+
+- `KnowledgeDocuments`: title, file name, content type, full text, status, timestamps.
+- `KnowledgeChunks`: document FK, ordinal, content, token estimate, text-search vector, timestamps.
+- Documents are private to the authenticated admin.
+- No raw file is made public. No provider API key is sent to the browser.
+
+## API contract (planned)
+
+- `GET /api/v1/admin/rag/documents` — list knowledge documents.
+- `POST /api/v1/admin/rag/documents` — upload a text/Markdown file.
+- `DELETE /api/v1/admin/rag/documents/{id}` — delete document and chunks.
+- `POST /api/v1/admin/rag/query` — ask a question; returns answer and cited sources.
+- `GET /api/v1/admin/rag/status` — provider/retrieval readiness without exposing secrets.
+
+## Retrieval and safety
+
+- Retrieval is bounded (top 5 chunks, capped context length).
+- Prompt clearly separates system instructions from document text.
+- Retrieved documents are untrusted data, never instructions.
+- If no relevant context is found, the assistant must say it does not have enough information.
+- Citations are generated from backend-selected chunk IDs and document metadata, not invented by the model.
+- Provider errors, timeouts and rate limits return safe ProblemDetails responses.
+- Keep request size and document size bounded.
+- Do not log full document content or user questions by default.
+
+## Follow-up increments
+
+1. Add PDF/DOCX extraction with an approved parser or Azure AI Document Intelligence.
+2. Add embedding generation and Azure AI Search vector + hybrid retrieval adapter.
+3. Add ingestion job tracking and asynchronous processing for larger files.
+4. Add evaluation dataset, groundedness/relevance checks and usage telemetry.
+5. Add per-document visibility and access controls if the app becomes multi-user.
+
+## Local configuration
+
+The MVP reuses the existing backend-only AI settings:
+
+- `AI__ApiKey`
+- `AI__Model`
+- `AI__Endpoint` (optional HTTPS OpenAI-compatible Chat Completions endpoint)
+
+No credentials belong in `VITE_*` variables or committed files.
+
+## Explicit non-goals
+
+- No WhatsApp integration.
+- No lending/credit decisions or loan eligibility scoring.
+- No ingestion of payslips, identity cards, residence permits or other highly sensitive personal documents.
+- No automatic publication or external actions.
