@@ -51,6 +51,7 @@ public static class RagEndpoints
             IFormFile file,
             JobHunterDbContext db,
             KnowledgeDocumentTextExtractor extractor,
+            ILogger<RagEndpoints> logger,
             CancellationToken ct) =>
         {
             if (file is null || file.Length == 0)
@@ -81,8 +82,13 @@ public static class RagEndpoints
             {
                 return Results.ValidationProblem(new Dictionary<string, string[]> { ["file"] = [exception.Message] });
             }
-            catch (Exception exception) when (exception is FormatException or IOException or ArgumentException)
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
+                throw;
+            }
+            catch (Exception exception)
+            {
+                logger.LogWarning(exception, "RAG document text extraction failed for {FileName}.", fileName);
                 return Results.ValidationProblem(new Dictionary<string, string[]> { ["file"] = ["Il documento è danneggiato o non può essere letto."] });
             }
 
