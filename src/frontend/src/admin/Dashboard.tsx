@@ -13,7 +13,7 @@ import { formatDate, isOverdue, statusMeta } from './applications/statusMeta';
 const STALE_AFTER_DAYS = 14;
 const DAY_MS = 86_400_000;
 
-export type AdminTab = 'overview' | 'applications' | 'portfolio' | 'blog' | 'contacts' | 'discovery' | 'companies' | 'account';
+export type AdminTab = 'overview' | 'applications' | 'portfolio' | 'blog' | 'contacts' | 'discovery' | 'companies' | 'account' | 'rag';
 
 /** Where the job search stands, and what to do next. */
 export default function Dashboard({ onNavigate }: { onNavigate: (tab: AdminTab) => void }) {
