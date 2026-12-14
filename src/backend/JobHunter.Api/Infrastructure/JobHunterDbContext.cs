@@ -17,9 +17,29 @@ public sealed class JobHunterDbContext(DbContextOptions<JobHunterDbContext> opti
     public DbSet<JobSource> JobSources => Set<JobSource>();
     public DbSet<JobListing> JobListings => Set<JobListing>();
     public DbSet<JobSearchRun> JobSearchRuns => Set<JobSearchRun>();
+    public DbSet<KnowledgeDocument> KnowledgeDocuments => Set<KnowledgeDocument>();
+    public DbSet<KnowledgeChunk> KnowledgeChunks => Set<KnowledgeChunk>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        var knowledgeDocument = modelBuilder.Entity<KnowledgeDocument>();
+        knowledgeDocument.ToTable("KnowledgeDocuments");
+        knowledgeDocument.HasKey(x => x.Id);
+        knowledgeDocument.Property(x => x.Title).HasMaxLength(200).IsRequired();
+        knowledgeDocument.Property(x => x.FileName).HasMaxLength(255).IsRequired();
+        knowledgeDocument.Property(x => x.ContentType).HasMaxLength(100).IsRequired();
+        knowledgeDocument.Property(x => x.Content).IsRequired();
+        knowledgeDocument.Property(x => x.Status).HasMaxLength(30).IsRequired();
+        knowledgeDocument.HasIndex(x => x.CreatedAt);
+
+        var knowledgeChunk = modelBuilder.Entity<KnowledgeChunk>();
+        knowledgeChunk.ToTable("KnowledgeChunks");
+        knowledgeChunk.HasKey(x => x.Id);
+        knowledgeChunk.Property(x => x.Content).IsRequired();
+        knowledgeChunk.HasIndex(x => new { x.DocumentId, x.Ordinal }).IsUnique();
+        knowledgeChunk.HasOne(x => x.Document).WithMany(x => x.Chunks)
+            .HasForeignKey(x => x.DocumentId).OnDelete(DeleteBehavior.Cascade);
+
         var blogPost = modelBuilder.Entity<BlogPost>();
         blogPost.ToTable("BlogPosts");
         blogPost.HasKey(x => x.Id);
