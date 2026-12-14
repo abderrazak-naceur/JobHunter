@@ -123,8 +123,12 @@ public static class RagEndpoints
             await db.SaveChangesAsync(ct);
             return Results.Created($"/api/v1/admin/rag/documents/{document.Id}", new
             {
-                document.Id, document.Title, document.FileName,
-                ChunkCount = document.Chunks.Count, document.Status, document.CreatedAt
+                document.Id,
+                document.Title,
+                document.FileName,
+                ChunkCount = document.Chunks.Count,
+                document.Status,
+                document.CreatedAt
             });
         }).RequireAuthorization().DisableAntiforgery().WithTags("RAG Assistant");
 
