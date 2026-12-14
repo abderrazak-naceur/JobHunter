@@ -180,6 +180,7 @@ app.MapBlogEndpoints(); // public published articles and protected admin CRUD
 app.MapBlogSettingsEndpoints(); // public appearance settings and protected admin customization
 app.MapBlogArticleImportEndpoints(); // protected URL-to-Markdown article extraction
 app.MapAiWriterEndpoints(); // admin-only AI-assisted content drafting
+app.MapRagEndpoints(); // private knowledge ingestion, retrieval and cited answers
 
 // Everything below requires the admin token.
 app.MapCompanyEndpoints();
