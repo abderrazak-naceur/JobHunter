@@ -56,10 +56,17 @@ public partial class AddRagKnowledgeBase : Migration
             table: "KnowledgeChunks",
             columns: new[] { "DocumentId", "Ordinal" },
             unique: true);
+
+        migrationBuilder.Sql("""
+            CREATE INDEX "IX_KnowledgeChunks_ContentSearch"
+            ON "KnowledgeChunks"
+            USING GIN (to_tsvector('simple', "Content"));
+            """);
     }
 
     protected override void Down(MigrationBuilder migrationBuilder)
     {
+        migrationBuilder.Sql("""DROP INDEX IF EXISTS "IX_KnowledgeChunks_ContentSearch";""");
         migrationBuilder.DropTable(name: "KnowledgeChunks");
         migrationBuilder.DropTable(name: "KnowledgeDocuments");
     }
