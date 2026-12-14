@@ -16,8 +16,8 @@ This is not a loan-origination feature and it must not ingest identity documents
 
 ## MVP architecture
 
-1. Admin uploads a `.txt` or `.md` knowledge document.
-2. API validates file size, extension and UTF-8 content; stores document metadata and extracted plain text in PostgreSQL.
+1. Admin uploads a `.txt`, `.md`, `.pdf` or `.docx` knowledge document (maximum 10 MB).
+2. API validates file size and extension, extracts text from TXT/Markdown/PDF/DOCX, and stores document metadata and extracted plain text in PostgreSQL.
 3. Application splits text into deterministic overlapping chunks and persists them.
 4. User asks a question in the RAG Assistant section.
 5. Backend retrieves the most relevant chunks using bounded lexical token matching against stored chunks (MVP; not PostgreSQL FTS or vector search).
@@ -36,7 +36,7 @@ The MVP deliberately uses bounded lexical retrieval to avoid adding an always-re
 ## API contract (planned)
 
 - `GET /api/v1/admin/rag/documents` — list knowledge documents.
-- `POST /api/v1/admin/rag/documents` — upload a text/Markdown file.
+- `POST /api/v1/admin/rag/documents` — multipart upload of TXT, Markdown, PDF or DOCX.
 - `DELETE /api/v1/admin/rag/documents/{id}` — delete document and chunks.
 - `POST /api/v1/admin/rag/query` — ask a question; returns answer and cited sources.
 - `GET /api/v1/admin/rag/status` — provider/retrieval readiness without exposing secrets.
@@ -54,7 +54,7 @@ The MVP deliberately uses bounded lexical retrieval to avoid adding an always-re
 
 ## Follow-up increments
 
-1. Add PDF/DOCX extraction with an approved parser or Azure AI Document Intelligence.
+1. Add OCR for scanned/image-only PDFs with Azure AI Document Intelligence.
 2. Add embedding generation and Azure AI Search vector + hybrid retrieval adapter.
 3. Add ingestion job tracking and asynchronous processing for larger files.
 4. Add evaluation dataset, groundedness/relevance checks and usage telemetry.
@@ -80,3 +80,11 @@ No credentials belong in `VITE_*` variables or committed files.
 ## Current implementation note
 
 The first implementation ranks up to 2,000 stored chunks using case-insensitive query-term occurrence counts in application code. This is a deliberately simple baseline, not a production-scale search engine. Before production use, replace it with PostgreSQL full-text search or hybrid vector retrieval and add pagination/tenant scoping if multi-user access is introduced.
+
+
+## Supported file extraction
+
+- TXT and Markdown: strict UTF-8 decoding.
+- PDF: text extraction from up to 250 pages using PdfPig. Scanned/image-only PDFs are not OCR-processed.
+- DOCX: WordprocessingML text extraction using the Open XML SDK.
+- All formats are capped at 10 MB uploaded bytes and 1,000,000 extracted characters. The API does not persist the original binary file; it stores extracted text and document metadata.
