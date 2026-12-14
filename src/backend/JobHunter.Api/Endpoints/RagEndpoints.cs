@@ -74,7 +74,7 @@ public static class RagEndpoints
             string content;
             try
             {
-                await using var stream = file.OpenReadStream(MaxFileBytes);
+                await using var stream = file.OpenReadStream();
                 content = await extractor.ExtractAsync(fileName, stream, ct);
             }
             catch (InvalidDataException exception)
