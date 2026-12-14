@@ -20,16 +20,16 @@ This is not a loan-origination feature and it must not ingest identity documents
 2. API validates file size, extension and UTF-8 content; stores document metadata and extracted plain text in PostgreSQL.
 3. Application splits text into deterministic overlapping chunks and persists them.
 4. User asks a question in the RAG Assistant section.
-5. Backend retrieves the most relevant chunks using PostgreSQL full-text search (English/Italian simple configuration as a baseline).
+5. Backend retrieves the most relevant chunks using bounded lexical token matching against stored chunks (MVP; not PostgreSQL FTS or vector search).
 6. Backend passes only retrieved context plus the question to the configured AI provider.
 7. UI displays the answer and source document/chunk references.
 
-The MVP deliberately uses PostgreSQL full-text retrieval to avoid adding an always-required Azure resource or new package. The retrieval abstraction should allow Azure AI Search/vector search to be added later without changing the UI contract.
+The MVP deliberately uses bounded lexical retrieval to avoid adding an always-required Azure resource or new package. The retrieval abstraction should allow Azure AI Search/vector search to be added later without changing the UI contract.
 
 ## Persistence model
 
 - `KnowledgeDocuments`: title, file name, content type, full text, status, timestamps.
-- `KnowledgeChunks`: document FK, ordinal, content, token estimate, text-search vector, timestamps.
+- `KnowledgeChunks`: document FK, ordinal, content, token estimate, timestamps.
 - Documents are private to the authenticated admin.
 - No raw file is made public. No provider API key is sent to the browser.
 
@@ -76,3 +76,7 @@ No credentials belong in `VITE_*` variables or committed files.
 - No lending/credit decisions or loan eligibility scoring.
 - No ingestion of payslips, identity cards, residence permits or other highly sensitive personal documents.
 - No automatic publication or external actions.
+
+## Current implementation note
+
+The first implementation ranks up to 2,000 stored chunks using case-insensitive query-term occurrence counts in application code. This is a deliberately simple baseline, not a production-scale search engine. Before production use, replace it with PostgreSQL full-text search or hybrid vector retrieval and add pagination/tenant scoping if multi-user access is introduced.
