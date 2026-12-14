@@ -59,10 +59,18 @@ export default function RagAssistant() {
     setUploading(true);
     setError('');
     try {
-      const content = await file.text();
+      const extension = file.name.split('.').pop()?.toLowerCase();
+      if (!['txt', 'md', 'pdf', 'docx'].includes(extension ?? '')) {
+        throw new Error('Formato non supportato. Usa TXT, Markdown, PDF o DOCX.');
+      }
+      if (file.size === 0 || file.size > 10 * 1024 * 1024) {
+        throw new Error('Il file deve essere non vuoto e non può superare 10 MB.');
+      }
+      const form = new FormData();
+      form.append('file', file);
       await apiRequest('/api/v1/admin/rag/documents', {
         method: 'POST',
-        body: JSON.stringify({ fileName: file.name, content })
+        body: form
       });
       await load();
       if (fileInput.current) fileInput.current.value = '';
@@ -152,9 +160,9 @@ export default function RagAssistant() {
         </Card>
 
         <Card>
-          <CardHeader><CardTitle>Knowledge base</CardTitle><CardDescription>Prima versione: file TXT e Markdown in UTF-8, massimo 1 MB per file.</CardDescription></CardHeader>
+          <CardHeader><CardTitle>Knowledge base</CardTitle><CardDescription>File TXT, Markdown, PDF e DOCX, massimo 10 MB. I PDF scansionati richiedono OCR e non sono ancora supportati.</CardDescription></CardHeader>
           <CardContent className="space-y-4">
-            <input ref={fileInput} type="file" accept=".txt,.md,text/plain,text/markdown" className="sr-only" aria-label="Seleziona un file TXT o Markdown" onChange={event => void upload(event.target.files?.[0])} />
+            <input ref={fileInput} type="file" accept=".txt,.md,.pdf,.docx,text/plain,text/markdown,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" className="sr-only" aria-label="Seleziona un file TXT o Markdown" onChange={event => void upload(event.target.files?.[0])} />
             <Button className="w-full" variant="outline" disabled={uploading} onClick={() => fileInput.current?.click()}><Upload className="size-4" />{uploading ? 'Elaborazione...' : 'Carica documento'}</Button>
             <Button className="w-full" variant="ghost" size="sm" onClick={() => void load()}><RefreshCw className="size-4" />Aggiorna elenco</Button>
             <div className="divide-y">
