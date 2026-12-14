@@ -1,23 +1,21 @@
 using System.Net.Http.Headers;
-using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using JobHunter.Api.Domain;
 using JobHunter.Api.Infrastructure;
+using JobHunter.Api.Infrastructure.Rag;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.RateLimiting;
 
 namespace JobHunter.Api.Endpoints;
 
-public sealed record RagUploadRequest(string FileName, string Content);
 public sealed record RagQueryRequest(string Question);
 public sealed record RagSourceResponse(Guid DocumentId, string DocumentTitle, Guid ChunkId, string Excerpt);
 public sealed record RagQueryResponse(string Answer, string Model, IReadOnlyList<RagSourceResponse> Sources);
 
 public static class RagEndpoints
 {
-    private const int MaxFileCharacters = 1_000_000;
-    private const int MaxFileBytes = 1_000_000;
+    private const long MaxFileBytes = 10 * 1024 * 1024;
     private const int MaxQuestionCharacters = 2_000;
     private const int ChunkCharacters = 1_800;
     private const int ChunkOverlap = 250;
@@ -50,29 +48,56 @@ public static class RagEndpoints
         }).RequireAuthorization().WithTags("RAG Assistant");
 
         endpoints.MapPost("/api/v1/admin/rag/documents", async (
-            RagUploadRequest request,
+            IFormFile file,
             JobHunterDbContext db,
+            KnowledgeDocumentTextExtractor extractor,
             CancellationToken ct) =>
         {
-            if (string.IsNullOrWhiteSpace(request.FileName))
-                return Results.ValidationProblem(new Dictionary<string, string[]> { ["fileName"] = ["Il nome del file è obbligatorio."] });
+            if (file is null || file.Length == 0)
+                return Results.ValidationProblem(new Dictionary<string, string[]> { ["file"] = ["Seleziona un documento non vuoto."] });
+            if (file.Length > MaxFileBytes)
+                return Results.ValidationProblem(new Dictionary<string, string[]> { ["file"] = ["Il file non può superare 10 MB."] });
 
-            var extension = Path.GetExtension(request.FileName).ToLowerInvariant();
-            if (extension is not (".txt" or ".md"))
-                return Results.ValidationProblem(new Dictionary<string, string[]> { ["fileName"] = ["Sono ammessi solo file TXT e Markdown in questa prima versione."] });
-            if (string.IsNullOrWhiteSpace(request.Content) ||
-                request.Content.Length > MaxFileCharacters ||
-                Encoding.UTF8.GetByteCount(request.Content) > MaxFileBytes)
-                return Results.ValidationProblem(new Dictionary<string, string[]> { ["content"] = ["Il contenuto è obbligatorio e non può superare 1 MB."] });
-            if (request.FileName.Length > 255 || request.FileName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
-                return Results.ValidationProblem(new Dictionary<string, string[]> { ["fileName"] = ["Nome file non valido."] });
+            var fileName = Path.GetFileName(file.FileName);
+            if (string.IsNullOrWhiteSpace(fileName) || fileName.Length > 255 ||
+                fileName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+                return Results.ValidationProblem(new Dictionary<string, string[]> { ["file"] = ["Nome file non valido."] });
 
-            var content = request.Content.Replace("\r\n", "\n").Trim();
+            var extension = Path.GetExtension(fileName).ToLowerInvariant();
+            if (extension is not (".txt" or ".md" or ".pdf" or ".docx"))
+                return Results.ValidationProblem(new Dictionary<string, string[]> { ["file"] = ["Sono ammessi file TXT, Markdown, PDF e DOCX."] });
+
+            var title = Path.GetFileNameWithoutExtension(fileName);
+            if (title.Length > 200)
+                return Results.ValidationProblem(new Dictionary<string, string[]> { ["file"] = ["Il nome del documento non può superare 200 caratteri (senza estensione)."] });
+
+            string content;
+            try
+            {
+                await using var stream = file.OpenReadStream(MaxFileBytes);
+                content = await extractor.ExtractAsync(fileName, stream, ct);
+            }
+            catch (InvalidDataException exception)
+            {
+                return Results.ValidationProblem(new Dictionary<string, string[]> { ["file"] = [exception.Message] });
+            }
+            catch (Exception exception) when (exception is FormatException or IOException or ArgumentException)
+            {
+                return Results.ValidationProblem(new Dictionary<string, string[]> { ["file"] = ["Il documento è danneggiato o non può essere letto."] });
+            }
+
             var document = new KnowledgeDocument
             {
                 Title = title,
-                FileName = Path.GetFileName(request.FileName),
-                ContentType = extension == ".md" ? "text/markdown" : "text/plain",
+                FileName = fileName,
+                ContentType = extension switch
+                {
+                    ".md" => "text/markdown",
+                    ".txt" => "text/plain",
+                    ".pdf" => "application/pdf",
+                    ".docx" => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                    _ => "application/octet-stream"
+                },
                 Content = content,
                 Status = "Indexed"
             };
@@ -95,7 +120,7 @@ public static class RagEndpoints
                 document.Id, document.Title, document.FileName,
                 ChunkCount = document.Chunks.Count, document.Status, document.CreatedAt
             });
-        }).RequireAuthorization().WithTags("RAG Assistant");
+        }).RequireAuthorization().DisableAntiforgery().WithTags("RAG Assistant");
 
         endpoints.MapDelete("/api/v1/admin/rag/documents/{id:guid}", async (
             Guid id, JobHunterDbContext db, CancellationToken ct) =>
