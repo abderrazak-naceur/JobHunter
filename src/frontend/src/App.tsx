@@ -11,6 +11,7 @@ import ContactsPage from './admin/contacts/ContactsPage';
 import CompanyRadar from './CompanyRadar';
 import JobDiscovery from './JobDiscovery';
 import RagAssistant from './admin/RagAssistant';
+import RagAssistant from './admin/RagAssistant';
 import { signOut } from './auth/session';
 import './styles.css';
 
@@ -19,6 +20,7 @@ type NavItem = { id: AdminTab; label: string; icon: LucideIcon; group: string };
 const nav: NavItem[] = [
   { id: 'overview', label: 'Panoramica', icon: LayoutDashboard, group: 'Ricerca del lavoro' },
   { id: 'discovery', label: 'Job Discovery', icon: Search, group: 'Ricerca del lavoro' },
+  { id: 'rag', label: 'RAG Assistant', icon: BrainCircuit, group: 'AI & Apprendimento' },
   { id: 'rag', label: 'RAG Assistant', icon: BrainCircuit, group: 'AI & Apprendimento' },
   { id: 'companies', label: 'Company Radar', icon: Target, group: 'Ricerca del lavoro' },
   { id: 'applications', label: 'Candidature', icon: BriefcaseBusiness, group: 'Ricerca del lavoro' },
@@ -111,6 +113,7 @@ export default function App() {
           {tab === 'blog' && <BlogAdmin />}
           {tab === 'contacts' && <ContactsPage />}
           {tab === 'discovery' && <JobDiscovery />}
+          {tab === 'rag' && <RagAssistant />}
           {tab === 'rag' && <RagAssistant />}
           {tab === 'companies' && <CompanyRadar />}
           {tab === 'account' && (
