@@ -28,7 +28,7 @@ public static class RagEndpoints
         {
             configured = !string.IsNullOrWhiteSpace(configuration["AI:ApiKey"]),
             model = configuration["AI:Model"] ?? "gpt-4.1-mini",
-            retrieval = "PostgreSQL full-text search (MVP)"
+            retrieval = "Lexical chunk retrieval (MVP)"
         })).RequireAuthorization().WithTags("RAG Assistant");
 
         endpoints.MapGet("/api/v1/admin/rag/documents", async (JobHunterDbContext db, CancellationToken ct) =>
