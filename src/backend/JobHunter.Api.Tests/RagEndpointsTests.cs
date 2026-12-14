@@ -1,6 +1,11 @@
 using System.Net;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text;
 using System.Text.Json;
+using DocumentFormat.OpenXml;
+using DocumentFormat.OpenXml.Packaging;
+using DocumentFormat.OpenXml.Wordprocessing;
 using JobHunter.Api.Endpoints;
 
 namespace JobHunter.Api.Tests;
@@ -16,26 +21,50 @@ public sealed class RagEndpointsTests : IClassFixture<JobHunterApiFactory>
         _admin = factory.CreateAuthenticatedClient();
     }
 
+    private static MultipartFormDataContent Upload(string fileName, byte[] content)
+    {
+        var form = new MultipartFormDataContent();
+        var file = new ByteArrayContent(content);
+        file.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
+        form.Add(file, "file", fileName);
+        return form;
+    }
+
+    private static byte[] CreateDocx(string text)
+    {
+        using var stream = new MemoryStream();
+        using (var document = WordprocessingDocument.Create(stream, WordprocessingDocumentType.Document))
+        {
+            var mainPart = document.AddMainDocumentPart();
+            mainPart.Document = new Document(new Body(new Paragraph(new Run(new Text(text)))));
+            mainPart.Document.Save();
+        }
+        return stream.ToArray();
+    }
+
     [Fact]
     public async Task RagEndpoints_RequireAuthentication()
     {
         var documents = await _anonymous.GetAsync("/api/v1/admin/rag/documents");
         var status = await _anonymous.GetAsync("/api/v1/admin/rag/status");
+        using var form = Upload("notes.txt", Encoding.UTF8.GetBytes("private knowledge"));
+        var upload = await _anonymous.PostAsync("/api/v1/admin/rag/documents", form);
         var query = await _anonymous.PostAsJsonAsync(
             "/api/v1/admin/rag/query",
             new RagQueryRequest("How does dependency injection work?"));
 
         Assert.Equal(HttpStatusCode.Unauthorized, documents.StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, status.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, upload.StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, query.StatusCode);
     }
 
     [Fact]
     public async Task AdminCanUploadListAndDeleteKnowledgeDocument()
     {
-        var upload = await _admin.PostAsJsonAsync(
-            "/api/v1/admin/rag/documents",
-            new RagUploadRequest("dotnet-notes.md", "# Dependency Injection\n\nASP.NET Core provides a built-in dependency injection container."));
+        using var form = Upload("dotnet-notes.md", Encoding.UTF8.GetBytes(
+            "# Dependency Injection\n\nASP.NET Core provides a built-in dependency injection container."));
+        var upload = await _admin.PostAsync("/api/v1/admin/rag/documents", form);
         Assert.Equal(HttpStatusCode.Created, upload.StatusCode);
 
         using var createdJson = JsonDocument.Parse(await upload.Content.ReadAsStringAsync());
@@ -56,34 +85,50 @@ public sealed class RagEndpointsTests : IClassFixture<JobHunterApiFactory>
         Assert.Empty(remaining);
     }
 
+    [Fact]
+    public async Task Upload_ExtractsTextFromDocx()
+    {
+        using var form = Upload("architecture.docx", CreateDocx(
+            "Clean Architecture separates domain rules from infrastructure details."));
+        var response = await _admin.PostAsync("/api/v1/admin/rag/documents", form);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal("architecture", json.RootElement.GetProperty("title").GetString());
+    }
+
     [Theory]
-    [InlineData("resume.pdf")]
+    [InlineData("resume.exe")]
     [InlineData("image.png")]
     public async Task Upload_RejectsUnsupportedFileTypes(string fileName)
     {
-        var response = await _admin.PostAsJsonAsync(
-            "/api/v1/admin/rag/documents",
-            new RagUploadRequest(fileName, "Some content"));
-
+        using var form = Upload(fileName, Encoding.UTF8.GetBytes("Some content"));
+        var response = await _admin.PostAsync("/api/v1/admin/rag/documents", form);
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
     [Fact]
     public async Task Upload_RejectsEmptyContent()
     {
-        var response = await _admin.PostAsJsonAsync(
-            "/api/v1/admin/rag/documents",
-            new RagUploadRequest("empty.txt", "   "));
+        using var form = Upload("empty.txt", []);
+        var response = await _admin.PostAsync("/api/v1/admin/rag/documents", form);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
 
+    [Fact]
+    public async Task Upload_RejectsCorruptPdf()
+    {
+        using var form = Upload("broken.pdf", Encoding.UTF8.GetBytes("not a PDF"));
+        var response = await _admin.PostAsync("/api/v1/admin/rag/documents", form);
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
     [Fact]
     public async Task QueryWithoutMatchingKnowledge_ReturnsNoSourcesAndDoesNotCallProvider()
     {
-        var upload = await _admin.PostAsJsonAsync(
-            "/api/v1/admin/rag/documents",
-            new RagUploadRequest("dotnet.md", "Dependency injection helps compose application services in ASP.NET Core."));
+        using var form = Upload("dotnet.md", Encoding.UTF8.GetBytes(
+            "Dependency injection helps compose application services in ASP.NET Core."));
+        var upload = await _admin.PostAsync("/api/v1/admin/rag/documents", form);
         Assert.Equal(HttpStatusCode.Created, upload.StatusCode);
 
         var response = await _admin.PostAsJsonAsync(
@@ -100,9 +145,9 @@ public sealed class RagEndpointsTests : IClassFixture<JobHunterApiFactory>
     [Fact]
     public async Task QueryWithMatchingKnowledge_ReturnsServiceUnavailableWhenAiProviderIsNotConfigured()
     {
-        var upload = await _admin.PostAsJsonAsync(
-            "/api/v1/admin/rag/documents",
-            new RagUploadRequest("dotnet.md", "Dependency injection in ASP.NET Core registers services in the service container."));
+        using var form = Upload("dotnet.md", Encoding.UTF8.GetBytes(
+            "Dependency injection in ASP.NET Core registers services in the service container."));
+        var upload = await _admin.PostAsync("/api/v1/admin/rag/documents", form);
         Assert.Equal(HttpStatusCode.Created, upload.StatusCode);
 
         var response = await _admin.PostAsJsonAsync(
