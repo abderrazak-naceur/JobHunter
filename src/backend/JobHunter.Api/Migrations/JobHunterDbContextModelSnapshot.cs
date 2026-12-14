@@ -447,7 +447,7 @@ namespace JobHunter.Api.Migrations
 
             modelBuilder.Entity("JobHunter.Api.Domain.KnowledgeDocument", b =>
                 {
-                    b.Property<Guid>("Id").HasColumnType("uuid");
+                    b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uuid");
                     b.Property<string>("Content").IsRequired().HasColumnType("text");
                     b.Property<string>("ContentType").IsRequired().HasMaxLength(100).HasColumnType("character varying(100)");
                     b.Property<DateTimeOffset>("CreatedAt").HasColumnType("timestamp with time zone");
