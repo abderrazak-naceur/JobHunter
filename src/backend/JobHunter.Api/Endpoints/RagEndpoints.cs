@@ -36,7 +36,6 @@ public static class RagEndpoints
         endpoints.MapGet("/api/v1/admin/rag/documents", async (JobHunterDbContext db, CancellationToken ct) =>
         {
             var documents = await db.KnowledgeDocuments.AsNoTracking()
-                .OrderByDescending(x => x.CreatedAt)
                 .Select(x => new
                 {
                     x.Id,
@@ -47,7 +46,7 @@ public static class RagEndpoints
                     x.CreatedAt
                 })
                 .ToListAsync(ct);
-            return Results.Ok(documents);
+            return Results.Ok(documents.OrderByDescending(x => x.CreatedAt));
         }).RequireAuthorization().WithTags("RAG Assistant");
 
         endpoints.MapPost("/api/v1/admin/rag/documents", async (
@@ -96,7 +95,7 @@ public static class RagEndpoints
                 document.Id, document.Title, document.FileName,
                 ChunkCount = document.Chunks.Count, document.Status, document.CreatedAt
             });
-        }).RequireAuthorization().RequireRateLimiting(AiWriterEndpoints.RateLimitPolicy).WithTags("RAG Assistant");
+        }).RequireAuthorization().WithTags("RAG Assistant");
 
         endpoints.MapDelete("/api/v1/admin/rag/documents/{id:guid}", async (
             Guid id, JobHunterDbContext db, CancellationToken ct) =>
