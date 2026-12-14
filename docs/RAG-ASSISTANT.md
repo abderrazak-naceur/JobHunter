@@ -24,7 +24,7 @@ This is not a loan-origination feature and it must not ingest identity documents
 6. Backend passes only retrieved context plus the question to the configured AI provider.
 7. UI displays the answer and source document/chunk references.
 
-The MVP deliberately uses bounded lexical retrieval to avoid adding an always-required Azure resource or new package. The retrieval abstraction should allow Azure AI Search/vector search to be added later without changing the UI contract.
+The MVP uses PostgreSQL full-text search (`to_tsvector` / `plainto_tsquery`) with a GIN expression index. It avoids requiring an external Azure resource while providing indexed retrieval. The API contract is intentionally provider-neutral so vector/hybrid retrieval can be added later without changing the UI contract.
 
 ## Persistence model
 
@@ -79,7 +79,7 @@ No credentials belong in `VITE_*` variables or committed files.
 
 ## Current implementation note
 
-The first implementation ranks up to 2,000 stored chunks using case-insensitive query-term occurrence counts in application code. This is a deliberately simple baseline, not a production-scale search engine. Before production use, replace it with PostgreSQL full-text search or hybrid vector retrieval and add pagination/tenant scoping if multi-user access is introduced.
+Production PostgreSQL uses `plainto_tsquery('simple', ...)` and `ts_rank(...)`, backed by a GIN expression index on `to_tsvector('simple', Content)`. The bounded in-memory lexical matcher is retained only as a SQLite test-provider fallback. Before multi-user access, add per-user ownership and tenant scoping.
 
 
 ## Supported file extraction
