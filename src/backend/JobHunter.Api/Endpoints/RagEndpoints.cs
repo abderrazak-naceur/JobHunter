@@ -1,4 +1,5 @@
 using System.Net.Http.Headers;
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using JobHunter.Api.Domain;
@@ -51,7 +52,7 @@ public static class RagEndpoints
             IFormFile file,
             JobHunterDbContext db,
             KnowledgeDocumentTextExtractor extractor,
-            ILogger<RagEndpoints> logger,
+            ILoggerFactory loggerFactory,
             CancellationToken ct) =>
         {
             if (file is null || file.Length == 0)
@@ -88,7 +89,7 @@ public static class RagEndpoints
             }
             catch (Exception exception)
             {
-                logger.LogWarning(exception, "RAG document text extraction failed for {FileName}.", fileName);
+                loggerFactory.CreateLogger("RagAssistant").LogWarning(exception, "RAG document text extraction failed for {FileName}.", fileName);
                 return Results.ValidationProblem(new Dictionary<string, string[]> { ["file"] = ["Il documento è danneggiato o non può essere letto."] });
             }
 
