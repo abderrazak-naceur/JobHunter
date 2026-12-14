@@ -5,6 +5,7 @@ using System.Text.RegularExpressions;
 using JobHunter.Api.Domain;
 using JobHunter.Api.Infrastructure;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace JobHunter.Api.Endpoints;
 
@@ -16,6 +17,7 @@ public sealed record RagQueryResponse(string Answer, string Model, IReadOnlyList
 public static class RagEndpoints
 {
     private const int MaxFileCharacters = 1_000_000;
+    private const int MaxFileBytes = 1_000_000;
     private const int MaxQuestionCharacters = 2_000;
     private const int ChunkCharacters = 1_800;
     private const int ChunkOverlap = 250;
@@ -53,18 +55,23 @@ public static class RagEndpoints
             JobHunterDbContext db,
             CancellationToken ct) =>
         {
+            if (string.IsNullOrWhiteSpace(request.FileName))
+                return Results.ValidationProblem(new Dictionary<string, string[]> { ["fileName"] = ["Il nome del file è obbligatorio."] });
+
             var extension = Path.GetExtension(request.FileName).ToLowerInvariant();
             if (extension is not (".txt" or ".md"))
                 return Results.ValidationProblem(new Dictionary<string, string[]> { ["fileName"] = ["Sono ammessi solo file TXT e Markdown in questa prima versione."] });
-            if (string.IsNullOrWhiteSpace(request.Content) || request.Content.Length > MaxFileCharacters)
-                return Results.ValidationProblem(new Dictionary<string, string[]> { ["content"] = ["Il contenuto è obbligatorio e non può superare 1 MB di caratteri."] });
+            if (string.IsNullOrWhiteSpace(request.Content) ||
+                request.Content.Length > MaxFileCharacters ||
+                Encoding.UTF8.GetByteCount(request.Content) > MaxFileBytes)
+                return Results.ValidationProblem(new Dictionary<string, string[]> { ["content"] = ["Il contenuto è obbligatorio e non può superare 1 MB."] });
             if (request.FileName.Length > 255 || request.FileName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
                 return Results.ValidationProblem(new Dictionary<string, string[]> { ["fileName"] = ["Nome file non valido."] });
 
             var content = request.Content.Replace("\r\n", "\n").Trim();
             var document = new KnowledgeDocument
             {
-                Title = Path.GetFileNameWithoutExtension(request.FileName),
+                Title = title,
                 FileName = Path.GetFileName(request.FileName),
                 ContentType = extension == ".md" ? "text/markdown" : "text/plain",
                 Content = content,
@@ -89,7 +96,7 @@ public static class RagEndpoints
                 document.Id, document.Title, document.FileName,
                 ChunkCount = document.Chunks.Count, document.Status, document.CreatedAt
             });
-        }).RequireAuthorization().WithTags("RAG Assistant");
+        }).RequireAuthorization().RequireRateLimiting(AiWriterEndpoints.RateLimitPolicy).WithTags("RAG Assistant");
 
         endpoints.MapDelete("/api/v1/admin/rag/documents/{id:guid}", async (
             Guid id, JobHunterDbContext db, CancellationToken ct) =>
@@ -223,7 +230,7 @@ public static class RagEndpoints
                 loggerFactory.CreateLogger("RagAssistant").LogWarning(exception, "RAG provider returned invalid JSON.");
                 return Results.Problem(title: "Risposta non valida dal provider AI.", statusCode: 502);
             }
-        }).RequireAuthorization().WithTags("RAG Assistant");
+        }).RequireAuthorization().RequireRateLimiting(AiWriterEndpoints.RateLimitPolicy).WithTags("RAG Assistant");
 
         return endpoints;
     }
