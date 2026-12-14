@@ -28,7 +28,7 @@ public static class RagEndpoints
         {
             configured = !string.IsNullOrWhiteSpace(configuration["AI:ApiKey"]),
             model = configuration["AI:Model"] ?? "gpt-4.1-mini",
-            retrieval = "Lexical chunk retrieval (MVP)"
+            retrieval = "PostgreSQL full-text search (simple dictionary)"
         })).RequireAuthorization().WithTags("RAG Assistant");
 
         endpoints.MapGet("/api/v1/admin/rag/documents", async (JobHunterDbContext db, CancellationToken ct) =>
@@ -153,25 +153,60 @@ public static class RagEndpoints
             if (queryTerms.Length == 0)
                 return Results.Ok(new RagQueryResponse("Non ho trovato termini sufficienti per cercare nei documenti.", configuration["AI:Model"] ?? "not-used", []));
 
-            var candidates = await db.KnowledgeChunks.AsNoTracking()
-                .Where(x => x.Document != null && x.Document.Status == "Indexed")
-                .Select(x => new { Chunk = x, Title = x.Document!.Title, DocumentId = x.DocumentId })
-                .Take(2_000)
-                .ToListAsync(ct);
+            List<KnowledgeChunk> matches;
+            if (db.Database.IsNpgsql())
+            {
+                // PostgreSQL full-text retrieval. The GIN expression index is created by the RAG migration.
+                matches = await db.KnowledgeChunks
+                    .FromSqlInterpolated($"""
+                        SELECT kc."Id", kc."DocumentId", kc."Ordinal", kc."Content", kc."TokenEstimate", kc."CreatedAt"
+                        FROM "KnowledgeChunks" AS kc
+                        INNER JOIN "KnowledgeDocuments" AS kd ON kd."Id" = kc."DocumentId"
+                        WHERE kd."Status" = 'Indexed'
+                          AND to_tsvector('simple', kc."Content") @@ plainto_tsquery('simple', {request.Question})
+                        ORDER BY ts_rank(to_tsvector('simple', kc."Content"), plainto_tsquery('simple', {request.Question})) DESC
+                        LIMIT {MaxRetrievedChunks}
+                        """)
+                    .Include(x => x.Document)
+                    .AsNoTracking()
+                    .ToListAsync(ct);
+            }
+            else
+            {
+                // SQLite is used by the API test factory and has no PostgreSQL text-search functions.
+                // Keep the test fallback bounded while production always uses PostgreSQL full-text search.
+                var candidates = await db.KnowledgeChunks
+                    .Include(x => x.Document)
+                    .AsNoTracking()
+                    .Where(x => x.Document != null && x.Document.Status == "Indexed")
+                    .Take(2_000)
+                    .ToListAsync(ct);
 
-            var ranked = candidates
-                .Select(item => new
+                var terms = queryTerms;
+                matches = candidates
+                    .Select(chunk => new
+                    {
+                        Chunk = chunk,
+                        Score = terms.Sum(term =>
+                            Regex.Matches(chunk.Content, Regex.Escape(term), RegexOptions.IgnoreCase).Count)
+                    })
+                    .Where(x => x.Score > 0)
+                    .OrderByDescending(x => x.Score)
+                    .ThenBy(x => x.Chunk.Ordinal)
+                    .Take(MaxRetrievedChunks)
+                    .Select(x => x.Chunk)
+                    .ToList();
+            }
+
+            var ranked = matches
+                .Where(x => x.Document is not null)
+                .Select(x => new
                 {
-                    item.Chunk,
-                    item.Title,
-                    item.DocumentId,
-                    Score = queryTerms.Sum(term =>
-                        Regex.Matches(item.Chunk.Content, Regex.Escape(term), RegexOptions.IgnoreCase).Count)
+                    Chunk = x,
+                    Title = x.Document!.Title,
+                    DocumentId = x.DocumentId,
+                    Score = 1
                 })
-                .Where(x => x.Score > 0)
-                .OrderByDescending(x => x.Score)
-                .ThenBy(x => x.Chunk.Ordinal)
-                .Take(MaxRetrievedChunks)
                 .ToArray();
 
             if (ranked.Length == 0)
