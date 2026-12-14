@@ -464,7 +464,7 @@ partial class AddRagKnowledgeBase
     
                 modelBuilder.Entity("JobHunter.Api.Domain.KnowledgeChunk", b =>
                     {
-                        b.Property<Guid>("Id").HasColumnType("uuid");
+                        b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uuid");
                         b.Property<string>("Content").IsRequired().HasColumnType("text");
                         b.Property<DateTimeOffset>("CreatedAt").HasColumnType("timestamp with time zone");
                         b.Property<Guid>("DocumentId").HasColumnType("uuid");
