@@ -4,6 +4,7 @@ using JobHunter.Api.Infrastructure;
 using JobHunter.Api.Infrastructure.Auth;
 using JobHunter.Api.Infrastructure.JobPostings;
 using JobHunter.Api.Infrastructure.JobDiscovery;
+using JobHunter.Api.Infrastructure.Rag;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.RateLimiting;
@@ -45,6 +46,7 @@ builder.Services.AddHttpClient("BlogArticleImport", client =>
     client.DefaultRequestHeaders.UserAgent.ParseAdd("ZakNaceurBlogImporter/1.0");
 }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 builder.Services.AddScoped<JobDiscoveryService>();
+builder.Services.AddSingleton<KnowledgeDocumentTextExtractor>();
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer();
 builder.Services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
