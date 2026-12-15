@@ -52,11 +52,15 @@ public sealed class RagEndpointsTests : IClassFixture<JobHunterApiFactory>
         var query = await _anonymous.PostAsJsonAsync(
             "/api/v1/admin/rag/query",
             new RagQueryRequest("How does dependency injection work?"));
+        var reindex = await _anonymous.PostAsJsonAsync(
+            "/api/v1/admin/rag/embeddings/reindex",
+            new RagReindexRequest());
 
         Assert.Equal(HttpStatusCode.Unauthorized, documents.StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, status.StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, upload.StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, query.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, reindex.StatusCode);
     }
 
     [Fact]
