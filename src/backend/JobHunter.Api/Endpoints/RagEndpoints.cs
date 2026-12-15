@@ -2,8 +2,6 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using System.Data.Common;
-using Microsoft.EntityFrameworkCore.Storage;
 using JobHunter.Api.Domain;
 using JobHunter.Api.Infrastructure;
 using JobHunter.Api.Infrastructure.Rag;
