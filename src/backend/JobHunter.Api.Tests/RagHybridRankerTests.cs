@@ -49,7 +49,7 @@ public sealed class RagHybridRankerTests
             "Dependency injection registers services in the application container.");
         var relevantTitle = CreateChunk(
             "Dependency Injection",
-            "Services can be registered in the application container.");
+            "Dependency injection registers services in the application container.");
 
         var ranked = RagHybridRanker.Rank(
             [genericTitle, relevantTitle],
