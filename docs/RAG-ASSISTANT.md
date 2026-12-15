@@ -88,3 +88,22 @@ Production PostgreSQL uses `plainto_tsquery('simple', ...)` and `ts_rank(...)`, 
 - PDF: text extraction from up to 250 pages using PdfPig. Scanned/image-only PDFs are not OCR-processed.
 - DOCX: WordprocessingML text extraction using the Open XML SDK.
 - All formats are capped at 10 MB uploaded bytes and 1,000,000 extracted characters. The API does not persist the original binary file; it stores extracted text and document metadata.
+
+
+## Advanced retrieval increment
+
+The current advanced increment implements a two-stage **hybrid lexical retrieval** pipeline:
+
+1. PostgreSQL full-text search (`plainto_tsquery` / `ts_rank`) selects up to 40 candidates using the GIN index.
+2. The application reranks those candidates deterministically using:
+   - unique query-term coverage;
+   - capped term frequency;
+   - exact phrase / adjacent-token proximity;
+   - query-term overlap with the document title.
+3. The top five positive-scoring chunks are passed to the LLM, subject to the existing context character budget.
+
+The ranker is provider-independent and unit-tested. It does not require an external search service and does not change the query response contract.
+
+### Important distinction
+
+This increment is **not vector search**: it does not generate embeddings and cannot reliably match conceptual synonyms that do not share vocabulary. Embeddings, semantic retrieval, query expansion and an optional cross-encoder reranker remain separate future increments. OCR and asynchronous ingestion are also not included yet.
