@@ -33,8 +33,8 @@ public sealed class RagHybridRankerTests
 
         var ranked = RagHybridRanker.Rank(
             [scattered, focused],
-            "dependency injection ASP.NET Core",
-            ["dependency", "injection", "aspnet", "core"],
+            "dependency injection ASP NET Core",
+            ["dependency", "injection", "asp", "net", "core"],
             5);
 
         Assert.Equal(focused.Id, ranked[0].Chunk.Id);
