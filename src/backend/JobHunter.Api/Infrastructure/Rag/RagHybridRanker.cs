@@ -6,8 +6,7 @@ namespace JobHunter.Api.Infrastructure.Rag;
 public sealed record RagRankedChunk(KnowledgeChunk Chunk, string Title, double Score);
 
 /// <summary>
-/// Re-ranks a bounded full-text candidate set with complementary lexical signals.
-/// This is a hybrid lexical ranker, not an embedding/vector similarity implementation.
+/// Re-ranks a bounded set of full-text and vector candidates with lexical and semantic signals.
 /// </summary>
 public static partial class RagHybridRanker
 {
