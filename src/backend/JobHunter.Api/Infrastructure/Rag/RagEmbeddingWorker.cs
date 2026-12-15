@@ -87,12 +87,18 @@ public sealed class RagEmbeddingWorker(
     {
         var connection = db.Database.GetDbConnection();
         await db.Database.OpenConnectionAsync(ct);
+        await using (var recover = connection.CreateCommand())
+        {
+            recover.CommandText = """
+                UPDATE "RagEmbeddingJobs"
+                SET "Status" = 'Queued', "UpdatedAt" = NOW()
+                WHERE "Status" = 'Processing' AND "UpdatedAt" < NOW() - INTERVAL '10 minutes';
+                """;
+            await recover.ExecuteNonQueryAsync(ct);
+        }
+
         await using var command = connection.CreateCommand();
         command.CommandText = """
-            UPDATE "RagEmbeddingJobs"
-            SET "Status" = 'Queued', "UpdatedAt" = NOW()
-            WHERE "Status" = 'Processing' AND "UpdatedAt" < NOW() - INTERVAL '10 minutes';
-
             WITH candidate AS (
                 SELECT "Id"
                 FROM "RagEmbeddingJobs"
