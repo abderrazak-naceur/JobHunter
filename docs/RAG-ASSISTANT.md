@@ -79,7 +79,7 @@ No credentials belong in `VITE_*` variables or committed files.
 
 ## Current implementation note
 
-Production PostgreSQL uses `plainto_tsquery('simple', ...)` and `ts_rank(...)`, backed by a GIN expression index on `to_tsvector('simple', Content)`. The bounded in-memory lexical matcher is retained only as a SQLite test-provider fallback. Before multi-user access, add per-user ownership and tenant scoping.
+Production PostgreSQL uses `to_tsquery('simple', ...)` with OR-combined normalized terms and `ts_rank(...)`, backed by a GIN expression index on `to_tsvector('simple', Content)`. The bounded in-memory lexical matcher is retained only as a SQLite test-provider fallback. Before multi-user access, add per-user ownership and tenant scoping.
 
 
 ## Supported file extraction
@@ -94,7 +94,7 @@ Production PostgreSQL uses `plainto_tsquery('simple', ...)` and `ts_rank(...)`, 
 
 The current advanced increment implements a two-stage **hybrid lexical retrieval** pipeline:
 
-1. PostgreSQL full-text search (`plainto_tsquery` / `ts_rank`) selects up to 40 candidates using the GIN index.
+1. PostgreSQL full-text search (`to_tsquery` (OR across normalized query terms) / `ts_rank`) selects up to 40 candidates using the GIN index.
 2. The application reranks those candidates deterministically using:
    - unique query-term coverage;
    - capped term frequency;
