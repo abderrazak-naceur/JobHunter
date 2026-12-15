@@ -11,6 +11,7 @@ using Microsoft.AspNetCore.RateLimiting;
 namespace JobHunter.Api.Endpoints;
 
 public sealed record RagQueryRequest(string Question);
+public sealed record RagReindexRequest(int BatchSize = 100);
 public sealed record RagSourceResponse(Guid DocumentId, string DocumentTitle, Guid ChunkId, string Excerpt);
 public sealed record RagQueryResponse(string Answer, string Model, IReadOnlyList<RagSourceResponse> Sources);
 
@@ -169,6 +170,41 @@ public static class RagEndpoints
                 document.CreatedAt
             });
         }).RequireAuthorization().DisableAntiforgery().WithTags("RAG Assistant");
+
+        endpoints.MapPost("/api/v1/admin/rag/embeddings/reindex", async (
+            RagReindexRequest request,
+            JobHunterDbContext db,
+            IRagEmbeddingService embeddings,
+            CancellationToken ct) =>
+        {
+            if (!db.Database.IsNpgsql())
+                return Results.Problem(title: "La reindicizzazione embeddings richiede PostgreSQL con pgvector.", statusCode: 501);
+            if (!embeddings.IsConfigured)
+                return Results.Problem(title: "Provider embeddings non configurato.", detail: "Configura AI__EmbeddingApiKey oppure AI__ApiKey.", statusCode: 503);
+
+            var batchSize = Math.Clamp(request.BatchSize, 1, 500);
+            var pending = await ReadUnembeddedChunksAsync(db, batchSize, ct);
+            if (pending.Count == 0)
+                return Results.Ok(new { processed = 0, remaining = 0, completed = true, model = embeddings.Model });
+
+            var vectors = await embeddings.EmbedAsync(pending.Select(x => x.Content).ToArray(), ct);
+            for (var index = 0; index < pending.Count; index++)
+            {
+                var vector = RagVectorStore.ToVectorLiteral(vectors[index]);
+                await db.Database.ExecuteSqlInterpolatedAsync(
+                    $"UPDATE \"KnowledgeChunks\" SET \"Embedding\" = CAST({vector} AS vector) WHERE \"Id\" = {pending[index].Id}",
+                    ct);
+            }
+
+            var remaining = await CountUnembeddedChunksAsync(db, ct);
+            return Results.Ok(new
+            {
+                processed = pending.Count,
+                remaining,
+                completed = remaining == 0,
+                model = embeddings.Model
+            });
+        }).RequireAuthorization().RequireRateLimiting(AiWriterEndpoints.RateLimitPolicy).WithTags("RAG Assistant");
 
         endpoints.MapDelete("/api/v1/admin/rag/documents/{id:guid}", async (
             Guid id, JobHunterDbContext db, CancellationToken ct) =>
@@ -367,6 +403,73 @@ public static class RagEndpoints
         return endpoints;
     }
 
+
+
+    private static async Task<List<(Guid Id, string Content)>> ReadUnembeddedChunksAsync(
+        JobHunterDbContext db,
+        int limit,
+        CancellationToken cancellationToken)
+    {
+        var connection = db.Database.GetDbConnection();
+        var openedHere = connection.State != System.Data.ConnectionState.Open;
+        if (openedHere)
+            await connection.OpenAsync(cancellationToken);
+
+        try
+        {
+            await using var command = connection.CreateCommand();
+            command.CommandText = """
+                SELECT kc."Id", kc."Content"
+                FROM "KnowledgeChunks" AS kc
+                INNER JOIN "KnowledgeDocuments" AS kd ON kd."Id" = kc."DocumentId"
+                WHERE kd."Status" = 'Indexed' AND kc."Embedding" IS NULL
+                ORDER BY kc."CreatedAt", kc."Ordinal"
+                LIMIT @limit
+                """;
+            var parameter = command.CreateParameter();
+            parameter.ParameterName = "limit";
+            parameter.Value = limit;
+            command.Parameters.Add(parameter);
+
+            var results = new List<(Guid Id, string Content)>();
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+            while (await reader.ReadAsync(cancellationToken))
+                results.Add((reader.GetGuid(0), reader.GetString(1)));
+            return results;
+        }
+        finally
+        {
+            if (openedHere)
+                await connection.CloseAsync();
+        }
+    }
+
+    private static async Task<int> CountUnembeddedChunksAsync(
+        JobHunterDbContext db,
+        CancellationToken cancellationToken)
+    {
+        var connection = db.Database.GetDbConnection();
+        var openedHere = connection.State != System.Data.ConnectionState.Open;
+        if (openedHere)
+            await connection.OpenAsync(cancellationToken);
+
+        try
+        {
+            await using var command = connection.CreateCommand();
+            command.CommandText = """
+                SELECT COUNT(*)
+                FROM "KnowledgeChunks" AS kc
+                INNER JOIN "KnowledgeDocuments" AS kd ON kd."Id" = kc."DocumentId"
+                WHERE kd."Status" = 'Indexed' AND kc."Embedding" IS NULL
+                """;
+            return Convert.ToInt32(await command.ExecuteScalarAsync(cancellationToken));
+        }
+        finally
+        {
+            if (openedHere)
+                await connection.CloseAsync();
+        }
+    }
 
     private static async Task<Dictionary<Guid, double>> FindVectorSimilaritiesAsync(
         JobHunterDbContext db,
