@@ -21,8 +21,8 @@ This is not a loan-origination feature and it must not ingest identity documents
 2. API validates file size and extension, extracts text from TXT/Markdown/PDF/DOCX, and stores document metadata and extracted plain text in PostgreSQL.
 3. Application splits text into deterministic overlapping chunks and persists them.
 4. User asks a question in the RAG Assistant section.
-5. Backend retrieves the most relevant chunks using bounded lexical token matching against stored chunks (MVP; not PostgreSQL FTS or vector search).
-6. Backend passes only retrieved context plus the question to the configured AI provider.
+5. Backend retrieves lexical candidates through PostgreSQL full-text search and, when configured, semantic candidates through pgvector cosine similarity.
+6. A hybrid reranker selects the most relevant chunks and passes only bounded context plus the question to the configured AI provider.
 7. UI displays the answer and source document/chunk references.
 
 The retrieval pipeline uses PostgreSQL full-text search (`to_tsvector` / `to_tsquery`) with a GIN expression index. When an embeddings key is configured, it also stores 1,536-dimensional vectors in pgvector and retrieves nearest chunks with cosine distance using an HNSW index. A deterministic lexical/semantic reranker combines both candidate sets. Without an embeddings key, the application automatically retains lexical-only retrieval. The API contract remains unchanged.
@@ -30,7 +30,7 @@ The retrieval pipeline uses PostgreSQL full-text search (`to_tsvector` / `to_tsq
 ## Persistence model
 
 - `KnowledgeDocuments`: title, file name, content type, full text, status, timestamps.
-- `KnowledgeChunks`: document FK, ordinal, content, token estimate, timestamps.
+- `KnowledgeChunks`: document FK, ordinal, content, token estimate, optional pgvector embedding, timestamps.
 - Documents are private to the authenticated admin.
 - No raw file is made public. No provider API key is sent to the browser.
 
@@ -55,7 +55,6 @@ The retrieval pipeline uses PostgreSQL full-text search (`to_tsvector` / `to_tsq
 
 ## Follow-up increments
 
-1. Add OCR for scanned/image-only PDFs with Azure AI Document Intelligence.
 1. Add ingestion job tracking and asynchronous processing for larger files.
 2. Add OCR for scanned/image-only PDFs.
 3. Add query expansion or a cross-encoder reranker if evaluation demonstrates a measurable gain.
@@ -105,7 +104,8 @@ The current advanced increment implements a two-stage **hybrid lexical + vector 
    - unique query-term coverage;
    - capped term frequency;
    - exact phrase / adjacent-token proximity;
-   - query-term overlap with the document title.
+   - query-term overlap with the document title;
+   - cosine similarity when vector scores are available (65% lexical / 35% semantic blend).
 4. The top five positive-scoring chunks are passed to the LLM, subject to the existing context character budget.
 
 The ranker is provider-independent and unit-tested. Embeddings are optional; when unavailable or when the embedding provider fails, the API falls back to lexical retrieval without blocking document ingestion or question answering. The query response contract remains unchanged.
