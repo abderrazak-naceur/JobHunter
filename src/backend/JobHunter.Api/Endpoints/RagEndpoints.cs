@@ -169,8 +169,8 @@ public static class RagEndpoints
                         FROM "KnowledgeChunks" AS kc
                         INNER JOIN "KnowledgeDocuments" AS kd ON kd."Id" = kc."DocumentId"
                         WHERE kd."Status" = 'Indexed'
-                          AND to_tsvector('simple', kc."Content") @@ plainto_tsquery('simple', {request.Question})
-                        ORDER BY ts_rank(to_tsvector('simple', kc."Content"), plainto_tsquery('simple', {request.Question})) DESC
+                          AND to_tsvector('simple', kc."Content") @@ to_tsquery('simple', {string.Join(" | ", queryTerms)})
+                        ORDER BY ts_rank(to_tsvector('simple', kc."Content"), to_tsquery('simple', {string.Join(" | ", queryTerms)})) DESC
                         LIMIT {MaxCandidateChunks}
                         """)
                     .Include(x => x.Document)
