@@ -130,34 +130,9 @@ public static class RagEndpoints
             db.KnowledgeDocuments.Add(document);
             await db.SaveChangesAsync(ct);
 
-            var embeddingIndexed = false;
-            if (embeddings.IsConfigured && db.Database.IsNpgsql())
-            {
-                try
-                {
-                    var chunks = document.Chunks.OrderBy(x => x.Ordinal).ToArray();
-                    var vectors = await embeddings.EmbedAsync(chunks.Select(x => x.Content).ToArray(), ct);
-                    for (var index = 0; index < chunks.Length; index++)
-                    {
-                        var vector = RagVectorStore.ToVectorLiteral(vectors[index]);
-                        await db.Database.ExecuteSqlInterpolatedAsync(
-                            $"UPDATE \"KnowledgeChunks\" SET \"Embedding\" = CAST({vector} AS vector) WHERE \"Id\" = {chunks[index].Id}",
-                            ct);
-                    }
-                    embeddingIndexed = true;
-                }
-                catch (OperationCanceledException) when (ct.IsCancellationRequested)
-                {
-                    throw;
-                }
-                catch (Exception exception)
-                {
-                    loggerFactory.CreateLogger("RagAssistant").LogWarning(
-                        exception,
-                        "Embedding generation failed for document {DocumentId}; lexical retrieval remains available.",
-                        document.Id);
-                }
-            }
+            var embeddingQueued = embeddings.IsConfigured && db.Database.IsNpgsql();
+            if (embeddingQueued)
+                await RagEmbeddingQueue.EnqueueDocumentAsync(db, document.Id, ct);
 
             return Results.Created($"/api/v1/admin/rag/documents/{document.Id}", new
             {
@@ -166,7 +141,7 @@ public static class RagEndpoints
                 document.FileName,
                 ChunkCount = document.Chunks.Count,
                 document.Status,
-                EmbeddingIndexed = embeddingIndexed,
+                EmbeddingQueued = embeddingQueued,
                 document.CreatedAt
             });
         }).RequireAuthorization().DisableAntiforgery().WithTags("RAG Assistant");
@@ -178,31 +153,21 @@ public static class RagEndpoints
             CancellationToken ct) =>
         {
             if (!db.Database.IsNpgsql())
-                return Results.Problem(title: "La reindicizzazione embeddings richiede PostgreSQL con pgvector.", statusCode: 501);
+                return Results.Problem(title: "La coda embeddings richiede PostgreSQL con pgvector.", statusCode: 501);
             if (!embeddings.IsConfigured)
                 return Results.Problem(title: "Provider embeddings non configurato.", detail: "Configura AI__EmbeddingApiKey oppure AI__ApiKey.", statusCode: 503);
 
-            var batchSize = Math.Clamp(request.BatchSize, 1, 500);
-            var pending = await ReadUnembeddedChunksAsync(db, batchSize, ct);
-            if (pending.Count == 0)
-                return Results.Ok(new { processed = 0, remaining = 0, completed = true, model = embeddings.Model });
-
-            var vectors = await embeddings.EmbedAsync(pending.Select(x => x.Content).ToArray(), ct);
-            for (var index = 0; index < pending.Count; index++)
-            {
-                var vector = RagVectorStore.ToVectorLiteral(vectors[index]);
-                await db.Database.ExecuteSqlInterpolatedAsync(
-                    $"UPDATE \"KnowledgeChunks\" SET \"Embedding\" = CAST({vector} AS vector) WHERE \"Id\" = {pending[index].Id}",
-                    ct);
-            }
-
+            var queued = await RagEmbeddingQueue.EnqueueMissingDocumentsAsync(db, ct);
             var remaining = await CountUnembeddedChunksAsync(db, ct);
-            return Results.Ok(new
+            return Results.Accepted(value: new
             {
-                processed = pending.Count,
-                remaining,
+                queuedDocuments = queued,
+                remainingChunks = remaining,
                 completed = remaining == 0,
-                model = embeddings.Model
+                model = embeddings.Model,
+                message = remaining == 0
+                    ? "Tutti i chunk hanno già un embedding."
+                    : "Indicizzazione pianificata in background."
             });
         }).RequireAuthorization().RequireRateLimiting(AiWriterEndpoints.RateLimitPolicy).WithTags("RAG Assistant");
 
