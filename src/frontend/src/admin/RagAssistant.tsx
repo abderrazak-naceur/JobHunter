@@ -25,6 +25,7 @@ type RagSource = {
 type RagAnswer = { answer: string; model: string; sources: RagSource[] };
 type RagReindexResult = { queuedDocuments: number; remainingChunks: number; completed: boolean; model: string; message: string };
 type RagUploadResult = { id: string; embeddingQueued: boolean };
+type RagEmbeddingJob = { id: string; documentTitle: string; status: string; attempts: number; maxAttempts: number; nextAttemptAt: string; lastError?: string | null; createdAt: string };
 
 const formatDate = (value: string) => new Date(value).toLocaleDateString('it-IT', {
   day: '2-digit', month: 'short', year: 'numeric'
@@ -32,6 +33,7 @@ const formatDate = (value: string) => new Date(value).toLocaleDateString('it-IT'
 
 export default function RagAssistant() {
   const [documents, setDocuments] = useState<KnowledgeDocument[]>([]);
+  const [embeddingJobs, setEmbeddingJobs] = useState<RagEmbeddingJob[]>([]);
   const [question, setQuestion] = useState('');
   const [answer, setAnswer] = useState<RagAnswer | null>(null);
   const [busy, setBusy] = useState(false);
@@ -45,12 +47,14 @@ export default function RagAssistant() {
   async function load() {
     setError('');
     try {
-      const [items, readiness] = await Promise.all([
+      const [items, readiness, jobs] = await Promise.all([
         apiRequest<KnowledgeDocument[]>('/api/v1/admin/rag/documents'),
-        apiRequest<{ configured: boolean; model: string; embeddingConfigured: boolean; embeddingModel?: string | null; retrieval: string }>('/api/v1/admin/rag/status')
+        apiRequest<{ configured: boolean; model: string; embeddingConfigured: boolean; embeddingModel?: string | null; retrieval: string }>('/api/v1/admin/rag/status'),
+        apiRequest<RagEmbeddingJob[]>('/api/v1/admin/rag/embeddings/jobs')
       ]);
       setDocuments(items);
       setStatus(readiness);
+      setEmbeddingJobs(jobs);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Impossibile caricare i documenti.');
     }
@@ -205,6 +209,31 @@ export default function RagAssistant() {
           </CardContent>
         </Card>
       </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2"><RefreshCw className="size-5" /> Coda di indicizzazione</CardTitle>
+          <CardDescription>Ultimi 20 processi embeddings. I lavori in errore vengono ritentati automaticamente; quelli esauriti possono essere pianificati di nuovo con la reindicizzazione.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          {embeddingJobs.length === 0 ? (
+            <p className="py-3 text-sm text-muted-foreground">Nessun processo embeddings registrato.</p>
+          ) : (
+            <div className="divide-y">
+              {embeddingJobs.map(job => (
+                <div key={job.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium">{job.documentTitle}</p>
+                    <p className="text-xs text-muted-foreground">Tentativi: {job.attempts}/{job.maxAttempts} · Prossimo tentativo: {formatDate(job.nextAttemptAt)}</p>
+                    {job.lastError && <p className="mt-1 text-xs text-destructive">{job.lastError}</p>}
+                  </div>
+                  <Badge variant={job.status === 'Completed' ? 'default' : job.status === 'Failed' ? 'destructive' : 'secondary'}>{job.status}</Badge>
+                </div>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
     </div>
   );
 }
