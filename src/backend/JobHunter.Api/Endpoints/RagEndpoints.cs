@@ -2,6 +2,8 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using System.Data.Common;
+using Microsoft.EntityFrameworkCore.Storage;
 using JobHunter.Api.Domain;
 using JobHunter.Api.Infrastructure;
 using JobHunter.Api.Infrastructure.Rag;
@@ -26,11 +28,15 @@ public static class RagEndpoints
 
     public static IEndpointRouteBuilder MapRagEndpoints(this IEndpointRouteBuilder endpoints)
     {
-        endpoints.MapGet("/api/v1/admin/rag/status", (IConfiguration configuration) => Results.Ok(new
+        endpoints.MapGet("/api/v1/admin/rag/status", (IConfiguration configuration, IRagEmbeddingService embeddings) => Results.Ok(new
         {
             configured = !string.IsNullOrWhiteSpace(configuration["AI:ApiKey"]),
             model = configuration["AI:Model"] ?? "gpt-4.1-mini",
-            retrieval = "Hybrid search (PostgreSQL full-text candidates + lexical reranking)"
+            embeddingConfigured = embeddings.IsConfigured,
+            embeddingModel = embeddings.IsConfigured ? embeddings.Model : null,
+            retrieval = embeddings.IsConfigured
+                ? "Hybrid search (PostgreSQL full-text + pgvector cosine similarity + lexical reranking)"
+                : "Hybrid lexical search (PostgreSQL full-text + lexical reranking)"
         })).RequireAuthorization().WithTags("RAG Assistant");
 
         endpoints.MapGet("/api/v1/admin/rag/documents", async (JobHunterDbContext db, CancellationToken ct) =>
@@ -53,6 +59,7 @@ public static class RagEndpoints
             IFormFile file,
             JobHunterDbContext db,
             KnowledgeDocumentTextExtractor extractor,
+            IRagEmbeddingService embeddings,
             ILoggerFactory loggerFactory,
             CancellationToken ct) =>
         {
@@ -123,6 +130,36 @@ public static class RagEndpoints
 
             db.KnowledgeDocuments.Add(document);
             await db.SaveChangesAsync(ct);
+
+            var embeddingIndexed = false;
+            if (embeddings.IsConfigured && db.Database.IsNpgsql())
+            {
+                try
+                {
+                    var chunks = document.Chunks.OrderBy(x => x.Ordinal).ToArray();
+                    var vectors = await embeddings.EmbedAsync(chunks.Select(x => x.Content).ToArray(), ct);
+                    for (var index = 0; index < chunks.Length; index++)
+                    {
+                        var vector = RagVectorStore.ToVectorLiteral(vectors[index]);
+                        await db.Database.ExecuteSqlInterpolatedAsync(
+                            $"UPDATE \"KnowledgeChunks\" SET \"Embedding\" = CAST({vector} AS vector) WHERE \"Id\" = {chunks[index].Id}",
+                            ct);
+                    }
+                    embeddingIndexed = true;
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch (Exception exception)
+                {
+                    loggerFactory.CreateLogger("RagAssistant").LogWarning(
+                        exception,
+                        "Embedding generation failed for document {DocumentId}; lexical retrieval remains available.",
+                        document.Id);
+                }
+            }
+
             return Results.Created($"/api/v1/admin/rag/documents/{document.Id}", new
             {
                 document.Id,
@@ -130,6 +167,7 @@ public static class RagEndpoints
                 document.FileName,
                 ChunkCount = document.Chunks.Count,
                 document.Status,
+                EmbeddingIndexed = embeddingIndexed,
                 document.CreatedAt
             });
         }).RequireAuthorization().DisableAntiforgery().WithTags("RAG Assistant");
@@ -149,6 +187,7 @@ public static class RagEndpoints
             JobHunterDbContext db,
             IConfiguration configuration,
             IHttpClientFactory clients,
+            IRagEmbeddingService embeddings,
             ILoggerFactory loggerFactory,
             CancellationToken ct) =>
         {
@@ -204,9 +243,40 @@ public static class RagEndpoints
                     .ToList();
             }
 
-            // Re-rank the wider PostgreSQL/SQLite candidate set using term coverage,
-            // frequency, exact phrase matches and document-title relevance.
-            var ranked = RagHybridRanker.Rank(matches, request.Question, queryTerms, MaxRetrievedChunks);
+            var semanticScores = new Dictionary<Guid, double>();
+            if (embeddings.IsConfigured && db.Database.IsNpgsql())
+            {
+                try
+                {
+                    var queryVector = (await embeddings.EmbedAsync([request.Question.Trim()], ct)).Single();
+                    semanticScores = await FindVectorSimilaritiesAsync(db, queryVector, MaxCandidateChunks, ct);
+                    if (semanticScores.Count > 0)
+                    {
+                        var vectorIds = semanticScores.Keys.ToArray();
+                        var vectorMatches = await db.KnowledgeChunks
+                            .Include(x => x.Document)
+                            .AsNoTracking()
+                            .Where(x => vectorIds.Contains(x.Id) && x.Document != null && x.Document.Status == "Indexed")
+                            .ToListAsync(ct);
+                        matches = matches.Concat(vectorMatches).DistinctBy(x => x.Id).ToList();
+                    }
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch (Exception exception)
+                {
+                    loggerFactory.CreateLogger("RagAssistant").LogWarning(
+                        exception,
+                        "Vector retrieval failed; falling back to PostgreSQL full-text retrieval.");
+                    semanticScores.Clear();
+                }
+            }
+
+            // Re-rank the merged lexical/vector candidates using lexical signals and cosine similarity.
+            var ranked = RagHybridRanker.Rank(
+                matches, request.Question, queryTerms, MaxRetrievedChunks, semanticScores);
 
             if (ranked.Count == 0)
                 return Results.Ok(new RagQueryResponse(
@@ -297,6 +367,52 @@ public static class RagEndpoints
         }).RequireAuthorization().RequireRateLimiting(AiWriterEndpoints.RateLimitPolicy).WithTags("RAG Assistant");
 
         return endpoints;
+    }
+
+
+    private static async Task<Dictionary<Guid, double>> FindVectorSimilaritiesAsync(
+        JobHunterDbContext db,
+        IReadOnlyList<float> queryVector,
+        int limit,
+        CancellationToken cancellationToken)
+    {
+        var connection = db.Database.GetDbConnection();
+        var openedHere = connection.State != System.Data.ConnectionState.Open;
+        if (openedHere)
+            await connection.OpenAsync(cancellationToken);
+
+        try
+        {
+            await using var command = connection.CreateCommand();
+            command.CommandText = """
+                SELECT "Id", 1 - ("Embedding" <=> CAST(@embedding AS vector)) AS "Similarity"
+                FROM "KnowledgeChunks"
+                WHERE "Embedding" IS NOT NULL
+                ORDER BY "Embedding" <=> CAST(@embedding AS vector)
+                LIMIT @limit
+                """;
+
+            var embeddingParameter = command.CreateParameter();
+            embeddingParameter.ParameterName = "embedding";
+            embeddingParameter.Value = RagVectorStore.ToVectorLiteral(queryVector);
+            command.Parameters.Add(embeddingParameter);
+
+            var limitParameter = command.CreateParameter();
+            limitParameter.ParameterName = "limit";
+            limitParameter.Value = limit;
+            command.Parameters.Add(limitParameter);
+
+            var results = new Dictionary<Guid, double>();
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+            while (await reader.ReadAsync(cancellationToken))
+                results[reader.GetGuid(0)] = reader.GetDouble(1);
+            return results;
+        }
+        finally
+        {
+            if (openedHere)
+                await connection.CloseAsync();
+        }
     }
 
     private static IEnumerable<string> SplitIntoChunks(string content)
