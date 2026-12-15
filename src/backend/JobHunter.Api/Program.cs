@@ -42,6 +42,7 @@ builder.Services.AddHttpClient<IJobBoardClient, JobBoardClient>(client => client
 builder.Services.AddHttpClient("AiWriter", client => client.Timeout = TimeSpan.FromSeconds(120));
 builder.Services.AddHttpClient("AiEmbeddings", client => client.Timeout = TimeSpan.FromSeconds(90));
 builder.Services.AddSingleton<IRagEmbeddingService, RagEmbeddingService>();
+builder.Services.AddHostedService<RagEmbeddingWorker>();
 builder.Services.AddHttpClient("BlogArticleImport", client =>
 {
     client.Timeout = TimeSpan.FromSeconds(15);
