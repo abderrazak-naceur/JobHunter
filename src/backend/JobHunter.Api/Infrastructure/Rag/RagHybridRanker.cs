@@ -11,7 +11,7 @@ public sealed record RagRankedChunk(KnowledgeChunk Chunk, string Title, double S
 /// </summary>
 public static partial class RagHybridRanker
 {
-    [GeneratedRegex(@"[\\p{L}\\p{N}]+", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"[\p{L}\p{N}]+", RegexOptions.CultureInvariant)]
     private static partial Regex WordRegex();
 
     public static IReadOnlyList<RagRankedChunk> Rank(
@@ -84,7 +84,7 @@ public static partial class RagHybridRanker
 
         return Regex.Matches(
             content,
-            $@"(?<![\\p{{L}}\\p{{N}}]){escaped}(?![\\p{{L}}\\p{{N}}])",
+            $@"(?<![\p{{L}}\p{{N}}]){escaped}(?![\p{{L}}\p{{N}}])",
             RegexOptions.CultureInvariant).Count;
     }
 
