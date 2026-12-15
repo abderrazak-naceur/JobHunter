@@ -14,6 +14,9 @@ public sealed record RagQueryRequest(string Question);
 public sealed record RagReindexRequest(int BatchSize = 100);
 public sealed record RagSourceResponse(Guid DocumentId, string DocumentTitle, Guid ChunkId, string Excerpt);
 public sealed record RagQueryResponse(string Answer, string Model, IReadOnlyList<RagSourceResponse> Sources);
+public sealed record RagEmbeddingJobResponse(
+    Guid Id, string DocumentTitle, string Status, int Attempts, int MaxAttempts,
+    DateTimeOffset NextAttemptAt, string? LastError, DateTimeOffset CreatedAt);
 
 public static class RagEndpoints
 {
@@ -37,6 +40,44 @@ public static class RagEndpoints
                 ? "Hybrid search (PostgreSQL full-text + pgvector cosine similarity + lexical reranking)"
                 : "Hybrid lexical search (PostgreSQL full-text + lexical reranking)"
         })).RequireAuthorization().WithTags("RAG Assistant");
+
+        endpoints.MapGet("/api/v1/admin/rag/embeddings/jobs", async (
+            JobHunterDbContext db, CancellationToken ct) =>
+        {
+            if (!db.Database.IsNpgsql())
+                return Results.Ok(Array.Empty<RagEmbeddingJobResponse>());
+
+            var connection = db.Database.GetDbConnection();
+            var openedHere = connection.State != System.Data.ConnectionState.Open;
+            if (openedHere) await connection.OpenAsync(ct);
+            try
+            {
+                await using var command = connection.CreateCommand();
+                command.CommandText = """
+                    SELECT j."Id", d."Title", j."Status", j."Attempts", j."MaxAttempts",
+                           j."NextAttemptAt", j."LastError", j."CreatedAt"
+                    FROM "RagEmbeddingJobs" j
+                    INNER JOIN "KnowledgeDocuments" d ON d."Id" = j."DocumentId"
+                    ORDER BY j."CreatedAt" DESC
+                    LIMIT 20;
+                    """;
+                var jobs = new List<RagEmbeddingJobResponse>();
+                await using var reader = await command.ExecuteReaderAsync(ct);
+                while (await reader.ReadAsync(ct))
+                {
+                    jobs.Add(new RagEmbeddingJobResponse(
+                        reader.GetGuid(0), reader.GetString(1), reader.GetString(2),
+                        reader.GetInt32(3), reader.GetInt32(4), reader.GetFieldValue<DateTimeOffset>(5),
+                        reader.IsDBNull(6) ? null : reader.GetString(6),
+                        reader.GetFieldValue<DateTimeOffset>(7)));
+                }
+                return Results.Ok(jobs);
+            }
+            finally
+            {
+                if (openedHere) await connection.CloseAsync();
+            }
+        }).RequireAuthorization().WithTags("RAG Assistant");
 
         endpoints.MapGet("/api/v1/admin/rag/documents", async (JobHunterDbContext db, CancellationToken ct) =>
         {
