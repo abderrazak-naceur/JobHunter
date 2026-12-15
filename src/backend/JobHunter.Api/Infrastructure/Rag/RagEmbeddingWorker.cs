@@ -45,13 +45,6 @@ public sealed class RagEmbeddingWorker(
 
         try
         {
-            var pending = await db.KnowledgeChunks
-                .AsNoTracking()
-                .Where(x => x.DocumentId == job.Value.DocumentId)
-                .OrderBy(x => x.Ordinal)
-                .Take(ChunkBatchSize)
-                .ToListAsync(ct);
-
             // The raw pgvector column is intentionally queried through SQL because it is not EF-mapped.
             var missing = await ReadMissingChunksAsync(db, job.Value.DocumentId, ct);
             if (missing.Count == 0)
