@@ -18,7 +18,8 @@ public static partial class RagHybridRanker
         IEnumerable<KnowledgeChunk> candidates,
         string question,
         IReadOnlyCollection<string> queryTerms,
-        int limit)
+        int limit,
+        IReadOnlyDictionary<Guid, double>? semanticScores = null)
     {
         if (limit <= 0 || queryTerms.Count == 0)
             return [];
@@ -61,10 +62,14 @@ public static partial class RagHybridRanker
                     : adjacentPairs / (double)(questionWords.Length - 1);
 
                 // Coverage dominates; frequency, phrase proximity and title match break ties.
-                var score = (coverage * 0.50d) +
+                var lexicalScore = (coverage * 0.50d) +
                     (frequency * 0.15d) +
                     (Math.Max(phrase, phraseProximity) * 0.20d) +
                     (titleCoverage * 0.15d);
+                var score = semanticScores is not null &&
+                    semanticScores.TryGetValue(chunk.Id, out var cosineSimilarity)
+                    ? (lexicalScore * 0.65d) + (Math.Clamp(cosineSimilarity, 0d, 1d) * 0.35d)
+                    : lexicalScore;
 
                 return new RagRankedChunk(chunk, title, score);
             })
