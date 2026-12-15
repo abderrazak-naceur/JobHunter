@@ -32,6 +32,21 @@ public sealed class RagEmbeddingService(
         if (inputs.Count == 0)
             return [];
 
+        var vectors = new List<float[]>(inputs.Count);
+        const int batchSize = 64;
+        for (var offset = 0; offset < inputs.Count; offset += batchSize)
+        {
+            var batch = inputs.Skip(offset).Take(batchSize).ToArray();
+            vectors.AddRange(await EmbedBatchAsync(batch, cancellationToken));
+        }
+
+        return vectors;
+    }
+
+    private async Task<IReadOnlyList<float[]>> EmbedBatchAsync(
+        IReadOnlyList<string> inputs,
+        CancellationToken cancellationToken)
+    {
         var endpoint = configuration["AI:EmbeddingEndpoint"] ?? "https://api.openai.com/v1/embeddings";
         if (!Uri.TryCreate(endpoint, UriKind.Absolute, out var endpointUri) ||
             endpointUri.Scheme != Uri.UriSchemeHttps)
