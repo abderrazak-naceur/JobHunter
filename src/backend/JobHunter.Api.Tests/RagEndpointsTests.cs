@@ -90,6 +90,27 @@ public sealed class RagEndpointsTests : IClassFixture<JobHunterApiFactory>
     }
 
     [Fact]
+    public async Task EmbeddingJobs_AreEmptyWhenUsingSqliteTestDatabase()
+    {
+        var response = await _admin.GetAsync("/api/v1/admin/rag/embeddings/jobs");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var jobs = await response.Content.ReadFromJsonAsync<JsonElement[]>();
+        Assert.NotNull(jobs);
+        Assert.Empty(jobs);
+    }
+
+    [Fact]
+    public async Task Reindex_RequiresPostgresWithPgvector()
+    {
+        var response = await _admin.PostAsJsonAsync(
+            "/api/v1/admin/rag/embeddings/reindex",
+            new RagReindexRequest());
+
+        Assert.Equal(HttpStatusCode.NotImplemented, response.StatusCode);
+    }
+
+    [Fact]
     public async Task Upload_ExtractsTextFromDocx()
     {
         using var form = Upload("architecture.docx", CreateDocx(
