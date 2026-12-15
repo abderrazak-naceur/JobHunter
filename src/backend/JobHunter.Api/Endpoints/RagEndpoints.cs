@@ -22,6 +22,7 @@ public static class RagEndpoints
     private const int ChunkOverlap = 250;
     private const int MaxContextCharacters = 12_000;
     private const int MaxRetrievedChunks = 5;
+    private const int MaxCandidateChunks = 40;
 
     public static IEndpointRouteBuilder MapRagEndpoints(this IEndpointRouteBuilder endpoints)
     {
@@ -29,7 +30,7 @@ public static class RagEndpoints
         {
             configured = !string.IsNullOrWhiteSpace(configuration["AI:ApiKey"]),
             model = configuration["AI:Model"] ?? "gpt-4.1-mini",
-            retrieval = "PostgreSQL full-text search (simple dictionary)"
+            retrieval = "Hybrid search (PostgreSQL full-text candidates + lexical reranking)"
         })).RequireAuthorization().WithTags("RAG Assistant");
 
         endpoints.MapGet("/api/v1/admin/rag/documents", async (JobHunterDbContext db, CancellationToken ct) =>
@@ -170,7 +171,7 @@ public static class RagEndpoints
                         WHERE kd."Status" = 'Indexed'
                           AND to_tsvector('simple', kc."Content") @@ plainto_tsquery('simple', {request.Question})
                         ORDER BY ts_rank(to_tsvector('simple', kc."Content"), plainto_tsquery('simple', {request.Question})) DESC
-                        LIMIT {MaxRetrievedChunks}
+                        LIMIT {MaxCandidateChunks}
                         """)
                     .Include(x => x.Document)
                     .AsNoTracking()
@@ -198,21 +199,14 @@ public static class RagEndpoints
                     .Where(x => x.Score > 0)
                     .OrderByDescending(x => x.Score)
                     .ThenBy(x => x.Chunk.Ordinal)
-                    .Take(MaxRetrievedChunks)
+                    .Take(MaxCandidateChunks)
                     .Select(x => x.Chunk)
                     .ToList();
             }
 
-            var ranked = matches
-                .Where(x => x.Document is not null)
-                .Select(x => new
-                {
-                    Chunk = x,
-                    Title = x.Document!.Title,
-                    DocumentId = x.DocumentId,
-                    Score = 1
-                })
-                .ToArray();
+            // Re-rank the wider PostgreSQL/SQLite candidate set using term coverage,
+            // frequency, exact phrase matches and document-title relevance.
+            var ranked = RagHybridRanker.Rank(matches, request.Question, queryTerms, MaxRetrievedChunks);
 
             if (ranked.Length == 0)
                 return Results.Ok(new RagQueryResponse(
