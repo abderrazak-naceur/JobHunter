@@ -4,6 +4,7 @@ using JobHunter.Api.Infrastructure;
 using JobHunter.Api.Infrastructure.Auth;
 using JobHunter.Api.Infrastructure.JobPostings;
 using JobHunter.Api.Infrastructure.JobDiscovery;
+using JobHunter.Api.Infrastructure.Rag;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.RateLimiting;
@@ -39,12 +40,16 @@ builder.Services.AddScoped<AdminAccountStore>();
 builder.Services.AddSingleton<IJobPageFetcher, JobPageFetcher>();
 builder.Services.AddHttpClient<IJobBoardClient, JobBoardClient>(client => client.Timeout = TimeSpan.FromSeconds(20));
 builder.Services.AddHttpClient("AiWriter", client => client.Timeout = TimeSpan.FromSeconds(120));
+builder.Services.AddHttpClient("AiEmbeddings", client => client.Timeout = TimeSpan.FromSeconds(90));
+builder.Services.AddSingleton<IRagEmbeddingService, RagEmbeddingService>();
+builder.Services.AddHostedService<RagEmbeddingWorker>();
 builder.Services.AddHttpClient("BlogArticleImport", client =>
 {
     client.Timeout = TimeSpan.FromSeconds(15);
     client.DefaultRequestHeaders.UserAgent.ParseAdd("ZakNaceurBlogImporter/1.0");
 }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 builder.Services.AddScoped<JobDiscoveryService>();
+builder.Services.AddSingleton<KnowledgeDocumentTextExtractor>();
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer();
 builder.Services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
@@ -180,6 +185,7 @@ app.MapBlogEndpoints(); // public published articles and protected admin CRUD
 app.MapBlogSettingsEndpoints(); // public appearance settings and protected admin customization
 app.MapBlogArticleImportEndpoints(); // protected URL-to-Markdown article extraction
 app.MapAiWriterEndpoints(); // admin-only AI-assisted content drafting
+app.MapRagEndpoints(); // private knowledge ingestion, retrieval and cited answers
 
 // Everything below requires the admin token.
 app.MapCompanyEndpoints();

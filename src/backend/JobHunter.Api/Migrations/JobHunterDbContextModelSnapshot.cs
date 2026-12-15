@@ -444,6 +444,50 @@ namespace JobHunter.Api.Migrations
                     b.ToTable("PortfolioProfiles", (string)null);
                 });
 
+
+            modelBuilder.Entity("JobHunter.Api.Domain.KnowledgeDocument", b =>
+                {
+                    b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uuid");
+                    b.Property<string>("Content").IsRequired().HasColumnType("text");
+                    b.Property<string>("ContentType").IsRequired().HasMaxLength(100).HasColumnType("character varying(100)");
+                    b.Property<DateTimeOffset>("CreatedAt").HasColumnType("timestamp with time zone");
+                    b.Property<string>("FileName").IsRequired().HasMaxLength(255).HasColumnType("character varying(255)");
+                    b.Property<string>("Status").IsRequired().HasMaxLength(30).HasColumnType("character varying(30)");
+                    b.Property<string>("Title").IsRequired().HasMaxLength(200).HasColumnType("character varying(200)");
+                    b.Property<DateTimeOffset>("UpdatedAt").HasColumnType("timestamp with time zone");
+                    b.HasKey("Id");
+                    b.HasIndex("CreatedAt");
+                    b.ToTable("KnowledgeDocuments", (string)null);
+                });
+
+            modelBuilder.Entity("JobHunter.Api.Domain.KnowledgeChunk", b =>
+                {
+                    b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uuid");
+                    b.Property<string>("Content").IsRequired().HasColumnType("text");
+                    b.Property<DateTimeOffset>("CreatedAt").HasColumnType("timestamp with time zone");
+                    b.Property<Guid>("DocumentId").HasColumnType("uuid");
+                    b.Property<int>("Ordinal").HasColumnType("integer");
+                    b.Property<int>("TokenEstimate").HasColumnType("integer");
+                    b.HasKey("Id");
+                    b.HasIndex("DocumentId", "Ordinal").IsUnique();
+                    b.ToTable("KnowledgeChunks", (string)null);
+                });
+
+            modelBuilder.Entity("JobHunter.Api.Domain.KnowledgeChunk", b =>
+                {
+                    b.HasOne("JobHunter.Api.Domain.KnowledgeDocument", "Document")
+                        .WithMany("Chunks")
+                        .HasForeignKey("DocumentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                    b.Navigation("Document");
+                });
+
+            modelBuilder.Entity("JobHunter.Api.Domain.KnowledgeDocument", b =>
+                {
+                    b.Navigation("Chunks");
+                });
+
             modelBuilder.Entity("JobHunter.Api.Domain.JobListing", b =>
                 {
                     b.HasOne("JobHunter.Api.Domain.JobSource", null)
