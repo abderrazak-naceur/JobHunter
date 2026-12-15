@@ -23,6 +23,7 @@ type RagSource = {
 };
 
 type RagAnswer = { answer: string; model: string; sources: RagSource[] };
+type RagReindexResult = { processed: number; remaining: number; completed: boolean; model: string };
 
 const formatDate = (value: string) => new Date(value).toLocaleDateString('it-IT', {
   day: '2-digit', month: 'short', year: 'numeric'
@@ -34,8 +35,10 @@ export default function RagAssistant() {
   const [answer, setAnswer] = useState<RagAnswer | null>(null);
   const [busy, setBusy] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [reindexing, setReindexing] = useState(false);
+  const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
-  const [status, setStatus] = useState<{ configured: boolean; model: string; retrieval: string } | null>(null);
+  const [status, setStatus] = useState<{ configured: boolean; model: string; embeddingConfigured: boolean; embeddingModel?: string | null; retrieval: string } | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
 
   async function load() {
@@ -43,7 +46,7 @@ export default function RagAssistant() {
     try {
       const [items, readiness] = await Promise.all([
         apiRequest<KnowledgeDocument[]>('/api/v1/admin/rag/documents'),
-        apiRequest<{ configured: boolean; model: string; retrieval: string }>('/api/v1/admin/rag/status')
+        apiRequest<{ configured: boolean; model: string; embeddingConfigured: boolean; embeddingModel?: string | null; retrieval: string }>('/api/v1/admin/rag/status')
       ]);
       setDocuments(items);
       setStatus(readiness);
@@ -93,6 +96,25 @@ export default function RagAssistant() {
     }
   }
 
+  async function reindexEmbeddings() {
+    if (reindexing) return;
+    setReindexing(true);
+    setError('');
+    setNotice('');
+    try {
+      const result = await apiRequest<RagReindexResult>('/api/v1/admin/rag/embeddings/reindex', {
+        method: 'POST',
+        body: JSON.stringify({ batchSize: 500 })
+      });
+      setNotice(result.completed
+        ? `Embeddings completati: ${result.processed} chunk indicizzati con ${result.model}.`
+        : `Indicizzati ${result.processed} chunk. Ne restano ${result.remaining}: premi di nuovo per continuare.`);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Reindicizzazione embeddings non riuscita.');
+    } finally {
+      setReindexing(false);
+    }
+  }
   async function ask(event: React.FormEvent) {
     event.preventDefault();
     if (!question.trim() || busy) return;
@@ -125,12 +147,13 @@ export default function RagAssistant() {
         </div>
       </section>
 
+      {notice && <div role="status" className="rounded-lg border border-primary/20 bg-primary/5 p-3 text-sm text-primary">{notice}</div>}
       {error && <div role="alert" className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive"><AlertCircle className="mt-0.5 size-4 shrink-0" />{error}</div>}
 
       <div className="grid gap-4 md:grid-cols-3">
         <Card><CardContent className="flex items-center gap-3 pt-6"><FileText className="size-5 text-primary" /><div><p className="text-2xl font-bold">{documents.length}</p><p className="text-xs text-muted-foreground">Documenti indicizzati</p></div></CardContent></Card>
         <Card><CardContent className="flex items-center gap-3 pt-6"><BookOpen className="size-5 text-primary" /><div><p className="text-2xl font-bold">{documents.reduce((sum, item) => sum + item.chunkCount, 0)}</p><p className="text-xs text-muted-foreground">Chunk disponibili</p></div></CardContent></Card>
-        <Card><CardContent className="flex items-center gap-3 pt-6"><Bot className="size-5 text-primary" /><div><p className="text-sm font-semibold">{status?.configured ? status.model : 'AI non configurata'}</p><p className="text-xs text-muted-foreground">{status?.retrieval ?? 'Verifica configurazione...'}</p></div></CardContent></Card>
+        <Card><CardContent className="flex items-center gap-3 pt-6"><Bot className="size-5 text-primary" /><div><p className="text-sm font-semibold">{status?.configured ? status.model : 'AI non configurata'}</p><p className="text-xs text-muted-foreground">{status?.retrieval ?? 'Verifica configurazione...'}</p><p className="text-[11px] text-muted-foreground">{status?.embeddingConfigured ? `Embeddings: ${status.embeddingModel}` : 'Embeddings non configurati'}</p></div></CardContent></Card>
       </div>
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1.3fr)_minmax(300px,.7fr)]">
@@ -165,6 +188,7 @@ export default function RagAssistant() {
             <input ref={fileInput} type="file" accept=".txt,.md,.pdf,.docx,text/plain,text/markdown,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" className="sr-only" aria-label="Seleziona un file TXT o Markdown" onChange={event => void upload(event.target.files?.[0])} />
             <Button className="w-full" variant="outline" disabled={uploading} onClick={() => fileInput.current?.click()}><Upload className="size-4" />{uploading ? 'Elaborazione...' : 'Carica documento'}</Button>
             <Button className="w-full" variant="ghost" size="sm" onClick={() => void load()}><RefreshCw className="size-4" />Aggiorna elenco</Button>
+            {status?.embeddingConfigured && documents.length > 0 && <Button className="w-full" variant="outline" size="sm" disabled={reindexing} onClick={() => void reindexEmbeddings()}><RefreshCw className={reindexing ? 'size-4 animate-spin' : 'size-4'} />{reindexing ? 'Indicizzazione embeddings...' : 'Indicizza embeddings mancanti'}</Button>}
             <div className="divide-y">
               {documents.length === 0 ? <p className="py-5 text-center text-sm text-muted-foreground">Nessun documento ancora.</p> : documents.map(document => (
                 <div key={document.id} className="flex items-start gap-3 py-3">
