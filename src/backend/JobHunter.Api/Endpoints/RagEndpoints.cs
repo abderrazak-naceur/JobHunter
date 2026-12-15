@@ -208,13 +208,13 @@ public static class RagEndpoints
             // frequency, exact phrase matches and document-title relevance.
             var ranked = RagHybridRanker.Rank(matches, request.Question, queryTerms, MaxRetrievedChunks);
 
-            if (ranked.Length == 0)
+            if (ranked.Count == 0)
                 return Results.Ok(new RagQueryResponse(
                     "Non ho trovato informazioni sufficienti nella knowledge base per rispondere. Carica un documento pertinente o riformula la domanda.",
                     configuration["AI:Model"] ?? "not-used", []));
 
             var sources = ranked.Select(x => new RagSourceResponse(
-                x.DocumentId, x.Title, x.Chunk.Id,
+                x.Chunk.DocumentId, x.Title, x.Chunk.Id,
                 x.Chunk.Content.Length > 700 ? x.Chunk.Content[..700] + "…" : x.Chunk.Content)).ToArray();
 
             var context = new StringBuilder();
