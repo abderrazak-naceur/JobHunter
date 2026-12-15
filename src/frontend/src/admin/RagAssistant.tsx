@@ -23,7 +23,8 @@ type RagSource = {
 };
 
 type RagAnswer = { answer: string; model: string; sources: RagSource[] };
-type RagReindexResult = { processed: number; remaining: number; completed: boolean; model: string };
+type RagReindexResult = { queuedDocuments: number; remainingChunks: number; completed: boolean; model: string; message: string };
+type RagUploadResult = { id: string; embeddingQueued: boolean };
 
 const formatDate = (value: string) => new Date(value).toLocaleDateString('it-IT', {
   day: '2-digit', month: 'short', year: 'numeric'
@@ -71,10 +72,13 @@ export default function RagAssistant() {
       }
       const form = new FormData();
       form.append('file', file);
-      await apiRequest('/api/v1/admin/rag/documents', {
+      const result = await apiRequest<RagUploadResult>('/api/v1/admin/rag/documents', {
         method: 'POST',
         body: form
       });
+      setNotice(result.embeddingQueued
+        ? 'Documento salvato. La generazione degli embeddings è stata messa in coda e verrà elaborata in background.'
+        : 'Documento salvato. La ricerca lessicale è disponibile; configura il provider embeddings per attivare la ricerca semantica.');
       await load();
       if (fileInput.current) fileInput.current.value = '';
     } catch (reason) {
@@ -107,8 +111,8 @@ export default function RagAssistant() {
         body: JSON.stringify({ batchSize: 500 })
       });
       setNotice(result.completed
-        ? `Embeddings completati: ${result.processed} chunk indicizzati con ${result.model}.`
-        : `Indicizzati ${result.processed} chunk. Ne restano ${result.remaining}: premi di nuovo per continuare.`);
+        ? 'Tutti i chunk hanno già un embedding.'
+        : `Indicizzazione pianificata: ${result.queuedDocuments} documenti in coda, ${result.remainingChunks} chunk da elaborare con ${result.model}. Il worker gestirà automaticamente i batch e gli eventuali retry.`);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Reindicizzazione embeddings non riuscita.');
     } finally {
@@ -142,7 +146,7 @@ export default function RagAssistant() {
           <span className="grid size-12 place-items-center rounded-2xl bg-white/15"><Bot className="size-6" /></span>
           <div>
             <h1 className="text-3xl font-extrabold">RAG Assistant</h1>
-            <p className="mt-1 max-w-2xl text-sm text-white/80">Carica i tuoi appunti tecnici e interroga la tua knowledge base con risposte basate sulle fonti.</p>
+            <p className="mt-1 max-w-2xl text-sm text-white/80">Carica i tuoi appunti tecnici e interroga la tua knowledge base con risposte basate sulle fonti. Gli embeddings vengono generati in background.</p>
           </div>
         </div>
       </section>
