@@ -60,6 +60,35 @@ public sealed class RagHybridRankerTests
         Assert.Equal(relevantTitle.Id, ranked[0].Chunk.Id);
     }
 
+
+    [Fact]
+    public void Rank_UsesVectorSimilarityToPromoteSemanticallyRelevantCandidate()
+    {
+        var lexicalMatch = CreateChunk(
+            "General notes",
+            "Dependency injection registers services in an application container.",
+            0);
+        var semanticMatch = CreateChunk(
+            "Service composition patterns",
+            "The application assembles components through a central service registry.",
+            1);
+
+        var semanticScores = new Dictionary<Guid, double>
+        {
+            [semanticMatch.Id] = 0.94d,
+            [lexicalMatch.Id] = 0.22d
+        };
+
+        var ranked = RagHybridRanker.Rank(
+            [lexicalMatch, semanticMatch],
+            "dependency injection service registry",
+            ["dependency", "injection", "service", "registry"],
+            5,
+            semanticScores);
+
+        Assert.Equal(semanticMatch.Id, ranked[0].Chunk.Id);
+    }
+
     [Fact]
     public void Rank_ReturnsOnlyRequestedNumberOfPositiveMatches()
     {
