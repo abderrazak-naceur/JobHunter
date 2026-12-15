@@ -40,6 +40,8 @@ builder.Services.AddScoped<AdminAccountStore>();
 builder.Services.AddSingleton<IJobPageFetcher, JobPageFetcher>();
 builder.Services.AddHttpClient<IJobBoardClient, JobBoardClient>(client => client.Timeout = TimeSpan.FromSeconds(20));
 builder.Services.AddHttpClient("AiWriter", client => client.Timeout = TimeSpan.FromSeconds(120));
+builder.Services.AddHttpClient("AiEmbeddings", client => client.Timeout = TimeSpan.FromSeconds(90));
+builder.Services.AddSingleton<IRagEmbeddingService, RagEmbeddingService>();
 builder.Services.AddHttpClient("BlogArticleImport", client =>
 {
     client.Timeout = TimeSpan.FromSeconds(15);
