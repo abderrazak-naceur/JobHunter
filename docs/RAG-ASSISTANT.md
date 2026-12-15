@@ -24,7 +24,7 @@ This is not a loan-origination feature and it must not ingest identity documents
 6. Backend passes only retrieved context plus the question to the configured AI provider.
 7. UI displays the answer and source document/chunk references.
 
-The MVP uses PostgreSQL full-text search (`to_tsvector` / `plainto_tsquery`) with a GIN expression index. It avoids requiring an external Azure resource while providing indexed retrieval. The API contract is intentionally provider-neutral so vector/hybrid retrieval can be added later without changing the UI contract.
+The MVP uses PostgreSQL full-text search (`to_tsvector` / `to_tsquery`) with a GIN expression index. It avoids requiring an external Azure resource while providing indexed retrieval. The API contract is intentionally provider-neutral so vector/hybrid retrieval can be added later without changing the UI contract.
 
 ## Persistence model
 
