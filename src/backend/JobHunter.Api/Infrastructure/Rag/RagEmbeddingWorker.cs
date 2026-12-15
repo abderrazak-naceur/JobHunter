@@ -8,8 +8,6 @@ public sealed class RagEmbeddingWorker(
     ILogger<RagEmbeddingWorker> logger) : BackgroundService
 {
     private static readonly TimeSpan IdleDelay = TimeSpan.FromSeconds(4);
-    private const int ChunkBatchSize = 64;
-
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         while (!stoppingToken.IsCancellationRequested)
